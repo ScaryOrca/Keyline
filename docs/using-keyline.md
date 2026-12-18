@@ -92,6 +92,15 @@ It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
   and copies made in a password field or incognito, are never kept.
 
+## Moving to another phone
+
+Export, in the app, saves your learned words, how you tap, settings and recent
+emoji to a text file, and pinned clips if you tick the box. Import, on the other
+phone or after reinstalling, replaces what is there with the file's contents;
+pinned clips are added to the ones already there.
+
+The file is not encrypted, so keep it somewhere private.
+
 ## Switching keyboards
 
 Hold the emoji key, or hold space on the strip.

@@ -160,7 +160,7 @@ class KeylineService :
         engine = Engine.get(this)
         prefs = Prefs.prefs(this)
         prefs.registerOnSharedPreferenceChangeListener(this)
-        clipHistory = ClipHistory.load(noBackupFilesDir)
+        clipHistory = ClipHistory.get(this)
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard?.addPrimaryClipChangedListener(clipListener)
         // Ready before the first emoji suggestion, off the main thread.
@@ -175,6 +175,7 @@ class KeylineService :
             Prefs.SWIPE_GUIDE -> view.swipeGuide = Prefs.swipeGuide(this)
             Prefs.NUMBER_ROW -> view.numberRow = Prefs.numberRow(this)
             Prefs.HIDE_COMMA -> view.hideComma = Prefs.hideComma(this)
+            Prefs.RECENT_EMOJI -> view.reloadRecentEmoji()
         }
     }
 

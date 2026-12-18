@@ -12,7 +12,10 @@ internal object Prefs {
     const val AUTOCORRECT = "autocorrect"
     const val HIDE_COMMA = "hide_comma"
     private const val SKIN_TONE = "skin_tone"
-    private const val RECENT_EMOJI = "recent_emoji"
+    const val RECENT_EMOJI = "recent_emoji"
+
+    /** The settings that are on or off. */
+    private val SWITCHES = listOf(COMPACT, ENTER_GESTURE, SWIPE_GUIDE, NUMBER_ROW, AUTOCORRECT, HIDE_COMMA)
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -57,4 +60,23 @@ internal object Prefs {
     fun recentEmoji(c: Context): String = prefs(c).getString(RECENT_EMOJI, null).orEmpty()
 
     fun setRecentEmoji(c: Context, list: String) = prefs(c).edit().putString(RECENT_EMOJI, list).apply()
+
+    /** Every setting the user has changed, as text. */
+    fun export(c: Context): Map<String, String> {
+        val all = prefs(c).all
+        return (SWITCHES + SKIN_TONE + RECENT_EMOJI).filter { it in all }.associateWith { all[it].toString() }
+    }
+
+    /** Puts the settings as [export] gave them; any it doesn't have, or that make no sense, go to their defaults. */
+    fun restore(c: Context, saved: Map<String, String>) {
+        val edit = prefs(c).edit()
+        for (key in SWITCHES) {
+            val on = saved[key]?.toBooleanStrictOrNull()
+            if (on != null) edit.putBoolean(key, on) else edit.remove(key)
+        }
+        val tone = saved[SKIN_TONE]?.toIntOrNull()
+        if (tone in 0 until EmojiTones.TONES) edit.putInt(SKIN_TONE, tone!!) else edit.remove(SKIN_TONE)
+        edit.putString(RECENT_EMOJI, saved[RECENT_EMOJI].orEmpty())
+        edit.apply()
+    }
 }

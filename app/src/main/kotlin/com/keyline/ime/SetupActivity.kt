@@ -2,19 +2,24 @@ package com.keyline.ime
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -23,11 +28,15 @@ import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.keyline.R
+import java.io.IOException
 import java.text.DateFormat
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -49,8 +58,15 @@ class SetupActivity : Activity() {
     /** What it has learned: the words known, the taps seen, and their spread. */
     private lateinit var stats: List<TextView>
 
+    /** Sets each switch to its setting again. */
+    private val switches = ArrayList<() -> Unit>()
+
+    /** Whether the export being saved takes the pinned clips along. */
+    private var exportClips = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        exportClips = savedInstanceState?.getBoolean(EXPORT_CLIPS) ?: false
         palette = if (isNight) SetupColors.DARK else SetupColors.LIGHT
         regular = bundledFont(this, 400, "sans-serif")
         semibold = bundledFont(this, 600, "sans-serif-medium")
@@ -70,6 +86,7 @@ class SetupActivity : Activity() {
             addView(typingSettings(), inset())
             addView(header(R.string.setup_section_learned))
             addView(learned(), inset())
+            addView(backupRows(), inset(top = 10))
             addView(forgetButton(), inset(top = 10))
             addView(header(R.string.setup_section_how))
             addView(gestures(), inset())
@@ -254,35 +271,26 @@ class SetupActivity : Activity() {
     }
 
     private fun keyboardSettings(): View = group().apply {
-        addView(toggle(R.string.setup_number_row, R.string.setup_number_row_sub, Prefs.numberRow(context)) {
-            Prefs.setNumberRow(context, it)
-        })
-        addView(toggle(R.string.setup_hide_comma, R.string.setup_hide_comma_sub, Prefs.hideComma(context)) {
-            Prefs.setHideComma(context, it)
-        })
+        addView(toggle(R.string.setup_number_row, R.string.setup_number_row_sub, Prefs::numberRow, Prefs::setNumberRow))
+        addView(toggle(R.string.setup_hide_comma, R.string.setup_hide_comma_sub, Prefs::hideComma, Prefs::setHideComma))
     }
 
     private fun typingSettings(): View = group().apply {
-        addView(toggle(R.string.setup_autocorrect, R.string.setup_autocorrect_sub, Prefs.autocorrect(context)) {
-            Prefs.setAutocorrect(context, it)
-        })
-        addView(toggle(R.string.setup_enter_gesture, R.string.setup_enter_gesture_sub, Prefs.enterGesture(context)) {
-            Prefs.setEnterGesture(context, it)
-        })
-        addView(toggle(R.string.setup_swipe_guide, R.string.setup_swipe_guide_sub, Prefs.swipeGuide(context)) {
-            Prefs.setSwipeGuide(context, it)
-        })
+        addView(toggle(R.string.setup_autocorrect, R.string.setup_autocorrect_sub, Prefs::autocorrect, Prefs::setAutocorrect))
+        addView(toggle(R.string.setup_enter_gesture, R.string.setup_enter_gesture_sub, Prefs::enterGesture, Prefs::setEnterGesture))
+        addView(toggle(R.string.setup_swipe_guide, R.string.setup_swipe_guide_sub, Prefs::swipeGuide, Prefs::setSwipeGuide))
     }
 
     /** A setting: its name and what it does, and a square switch; the whole row toggles it. */
-    private fun toggle(title: Int, sub: Int, on: Boolean, set: (Boolean) -> Unit): View = row().apply {
-        val switch = SquareSwitch(context, palette, on)
+    private fun toggle(title: Int, sub: Int, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) = row().apply {
+        val switch = SquareSwitch(context, palette, get(context))
+        switches += { switch.on = get(context) }
         addView(titled(title, sub), fill())
         addView(switch, LayoutParams(dp(44), dp(24)).apply { leftMargin = dp(14) })
         contentDescription = getString(title)
         setOnClickListener {
             switch.on = !switch.on
-            set(switch.on)
+            set(context, switch.on)
         }
     }
 
@@ -327,6 +335,148 @@ class SetupActivity : Activity() {
                 .show()
         }
     }
+
+    // ------------------------------------------------------- export and import
+
+    private fun backupRows(): View = group().apply {
+        addView(row().apply {
+            addView(titled(R.string.setup_export, R.string.setup_export_sub), fill())
+            setOnClickListener { askToExport() }
+        })
+        addView(row().apply {
+            addView(titled(R.string.setup_import, R.string.setup_import_sub), fill())
+            setOnClickListener {
+                // Any type: a file that has been sent around may have lost its own.
+                pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT)
+            }
+        })
+    }
+
+    /** Says that the file can be read by anyone, and offers to take the pinned clips (if any) along. */
+    private fun askToExport() {
+        val clips = CheckBox(this).apply { setText(R.string.setup_export_clips) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.setup_export)
+            .setMessage(R.string.setup_export_confirm)
+            .setPositiveButton(R.string.setup_export_action) { _, _ ->
+                exportClips = clips.isChecked
+                val create = Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TITLE, "keyline-${LocalDate.now()}.txt")
+                pickFile(create, EXPORT)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (ClipHistory.get(this).pinned.isNotEmpty()) {
+            dialog.setView(FrameLayout(this).apply {
+                pad(18, 8, 18, 0)
+                addView(clips)
+            })
+        }
+        dialog.show()
+    }
+
+    @Suppress("DEPRECATION") // its replacement needs AndroidX
+    private fun pickFile(intent: Intent, request: Int) {
+        try {
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), request)
+        } catch (_: ActivityNotFoundException) {
+            say(R.string.setup_no_files)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(EXPORT_CLIPS, exportClips)
+    }
+
+    @Deprecated("Its replacement needs AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val file = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        when (requestCode) {
+            EXPORT -> whenLoaded { export(file) }
+            IMPORT -> readBackup(file)
+        }
+    }
+
+    private fun export(file: Uri) {
+        val (words, touch) = Engine.get(this).learned() ?: return
+        val clips = if (exportClips) ClipHistory.get(this).pinned else emptyList()
+        val text = Backup(Prefs.export(this), touch, words, clips).write()
+        thread(name = "export") {
+            val saved = withFile {
+                // "wt": the file may be an older, longer one being replaced.
+                val out = contentResolver.openOutputStream(file, "wt") ?: throw IOException("no file")
+                out.bufferedWriter().use { it.write(text) }
+            }
+            runOnUiThread { say(if (saved != null) R.string.setup_exported else R.string.setup_export_failed) }
+        }
+    }
+
+    /** Reads all of the backup before asking whether to use it. */
+    private fun readBackup(file: Uri) {
+        thread(name = "import") {
+            val backup = withFile {
+                contentResolver.openInputStream(file)?.bufferedReader()?.use { reader ->
+                    // The heading first, so as not to read through some huge other file.
+                    val heading = CharArray(Backup.HEADING.length)
+                    var n = 0
+                    while (n < heading.size) {
+                        val read = reader.read(heading, n, heading.size - n)
+                        if (read < 0) break
+                        n += read
+                    }
+                    val start = String(heading, 0, n)
+                    if (start == Backup.HEADING) Backup.read(start + reader.readText()) else null
+                }
+            }
+            runOnUiThread {
+                when {
+                    isFinishing || isDestroyed -> {}
+                    backup == null -> say(R.string.setup_import_failed)
+                    else -> askToImport(backup)
+                }
+            }
+        }
+    }
+
+    private fun askToImport(backup: Backup) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.setup_import)
+            .setMessage(R.string.setup_import_confirm)
+            .setPositiveButton(R.string.setup_import_action) { _, _ -> import(backup) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun import(backup: Backup) {
+        Prefs.restore(this, backup.settings)
+        ClipHistory.get(this).apply {
+            restore(backup.clips)
+            save()
+        }
+        Engine.get(this).replaceLearned(backup.words, backup.touch)
+        for (update in switches) update()
+        showLayout()
+        whenLoaded {
+            showStats()
+            say(R.string.setup_imported)
+        }
+    }
+
+    /** What [use] gives, or null if the file can't be read or written: other apps provide them, and fail in their own ways. */
+    private fun <T> withFile(use: () -> T): T? = try {
+        use()
+    } catch (e: IOException) {
+        Log.w(TAG, "Could not use the file", e)
+        null
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not use the file", e)
+        null
+    }
+
+    private fun say(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    // ---------------------------------------------------------- how to and about
 
     /** The main gestures, with the full list a tap away. */
     private fun gestures(): View {
@@ -440,5 +590,12 @@ class SetupActivity : Activity() {
             pad(0, 3, 0, 0)
             setLineSpacing(dp(1).toFloat(), 1f)
         })
+    }
+
+    private companion object {
+        const val TAG = "Keyline"
+        const val EXPORT = 1
+        const val IMPORT = 2
+        const val EXPORT_CLIPS = "export_clips"
     }
 }

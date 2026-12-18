@@ -107,15 +107,30 @@ class Engine private constructor(private val app: Context) {
 
     /** Snapshots the learned data on the main thread and writes it in the background. */
     fun save() {
-        val d = decoder ?: return
         if (unsavedChanges == 0) return
+        val (words, touch) = learned() ?: return
         unsavedChanges = 0
-        val words = StringWriter().also(d.languageModel::writeUserData).toString()
-        val touch = d.touchModel.serialize()
         io.execute {
             writeAtomically(userFile, words)
             writeAtomically(touchFile, touch)
         }
+    }
+
+    /** What has been learned, for a backup: the words, then the touch model. Null while loading. */
+    fun learned(): Pair<String, String>? = decoder?.let {
+        StringWriter().also(it.languageModel::writeUserData).toString() to it.touchModel.serialize()
+    }
+
+    /** Replaces everything learned with what [learned] gave. */
+    fun replaceLearned(words: String, touch: String) = whenReady {
+        decoder?.let {
+            it.languageModel.clearUserData()
+            it.languageModel.readUserData(words.reader())
+            it.touchModel.reset()
+            it.touchModel.deserialize(touch)
+        }
+        unsavedChanges++
+        save()
     }
 
     /** Forgets every learned word, bigram and touch adjustment. */

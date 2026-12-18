@@ -48,6 +48,20 @@
     <string name="setup_gestures">On the strip:\n• Tap roughly where each letter is. Don\'t aim hard.\n• Space accepts the bold word. Tap another suggestion to pick it.\n• Backspace right after a word brings its taps back, to choose again.\n• Hold, then slide, to pick one exact letter (for names and new words). Slide up while holding for numbers and punctuation; the last one, ★, opens emoji.\n• Swipe left to delete a word, and hold to keep deleting. Swipe right for space, swipe up for the full keyboard (swipe down on it to come back), and (if turned on below) up-right for enter. The swipes also work from the keys of the full, symbol and number keyboards; swipe down on symbols to go back.\n• Two spaces end a sentence. Tap ? or ! in the bar to change the period.\n• After a word, the bar shows likely next words: tap one to type it.\n• Hold a suggestion to forget it.\n• On the full keyboard, hold a letter for its accents, or a top-row letter for its digit. In emoji, hold a hand or person for skin tones.\n• On the full keyboard, hold space then slide to move the cursor; hold the emoji key to switch keyboards (on the strip, hold space).\n• Copied text shows in the bar for a minute: tap it to paste. Older copies are in the clipboard, from the bar above symbols.</string>
     <string name="forget_word">Forget “%1$s”</string>
     <string name="keep_word">Keep</string>
+    <string name="setup_export">Export to a file</string>
+    <string name="setup_export_sub">Your words, how you tap, settings and recent emoji</string>
+    <string name="setup_export_confirm">The file isn\'t encrypted: anyone who has it can read the words you\'ve typed.</string>
+    <string name="setup_export_clips">Include pinned clips</string>
+    <string name="setup_export_action">Export</string>
+    <string name="setup_exported">Exported</string>
+    <string name="setup_export_failed">Couldn\'t save the file</string>
+    <string name="setup_import">Import from a file</string>
+    <string name="setup_import_sub">Brings them to this phone</string>
+    <string name="setup_import_confirm">This replaces your settings and what Keyline has learned on this phone. Pinned clips here are kept.</string>
+    <string name="setup_import_action">Import</string>
+    <string name="setup_imported">Imported</string>
+    <string name="setup_import_failed">That isn\'t a complete Keyline backup</string>
+    <string name="setup_no_files">This phone has no app to pick files with</string>
     <string name="setup_reset">Forget what Keyline learned</string>
     <string name="setup_reset_confirm">Forget your words and the way you tap?</string>
 </resources>

@@ -32,8 +32,9 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 - Next-word suggestions, and learning from the words you use and how you aim
 - Emoji with search and skin tones
 - Clipboard history with pinned items
-- No internet permission: what it learns stays on the phone, and nothing is
-  learned in password fields or incognito tabs
+- No internet permission: what it learns stays on the phone unless you export it,
+  and nothing is learned in password fields or incognito tabs
+- Export and import, to move to another phone
 
 Suggestions are in English only for now.
 

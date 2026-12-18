@@ -282,6 +282,11 @@ internal class KeylineView(context: Context) : View(context) {
             insets.systemWindowInsetBottom
         }
 
+    /** Shows the recent emoji as saved, after a backup has replaced them. */
+    fun reloadRecentEmoji() {
+        if (emojiData.isInitialized()) emojiData.value.reloadRecent(context)
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         requestApplyInsets()

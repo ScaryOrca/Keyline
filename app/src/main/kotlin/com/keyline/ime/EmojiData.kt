@@ -34,6 +34,12 @@ internal class EmojiData private constructor() {
         Prefs.setRecentEmoji(c, recent.joinToString(" "))
     }
 
+    /** Takes the recent emoji as saved, after a backup has replaced them. */
+    fun reloadRecent(c: Context) {
+        recent.clear()
+        Prefs.recentEmoji(c).split(' ').filterTo(recent) { it.isNotEmpty() }
+    }
+
     /** For search: an emoji, and the words of its name and its keywords. */
     private class Entry(val emoji: String, val name: List<String>, val keywords: List<String>)
 
@@ -129,8 +135,7 @@ internal class EmojiData private constructor() {
             } catch (_: IOException) {
                 // No emoji file: the picker shows only recent emoji.
             }
-            val saved = Prefs.recentEmoji(c)
-            if (saved.isNotEmpty()) d.recent += saved.split(' ')
+            d.reloadRecent(c)
             return d
         }
 
