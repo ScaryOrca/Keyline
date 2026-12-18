@@ -15,7 +15,7 @@ internal class EmojiSearch(private val view: View, private val look: Look, data:
     private val pen = look.pen
     private val paint = pen.paint
     private val stroke = pen.stroke
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val data by data
 
     val barArea = RectF()

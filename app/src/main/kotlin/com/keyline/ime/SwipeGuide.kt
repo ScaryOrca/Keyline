@@ -20,10 +20,10 @@ import kotlin.math.sqrt
  * quick swipes left and right for delete and space don't bring it up. The
  * circles open outward as it fades in, then it stays until the finger lifts.
  */
-internal class SwipeGuide(look: Look) {
+internal class SwipeGuide(private val look: Look) {
     private val pen = look.pen
     private val icons = look.icons
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val touchSlop = look.sizes.touchSlop
     private val swipe = look.sizes.swipe
 
@@ -171,7 +171,7 @@ internal class SwipeGuide(look: Look) {
             stroke.alpha = (255 * a).toInt()
             c.drawLine(x, y, p.downX + ux * end, p.downY + uy * end, stroke)
         }
-        stroke.strokeCap = Paint.Cap.BUTT
+        stroke.strokeCap = Paint.Cap.SQUARE
         stroke.strokeWidth = pen.dp(Pen.LINE_DP)
     }
 

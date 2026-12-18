@@ -5,11 +5,11 @@ import android.graphics.Path
 import kotlin.math.min
 
 /** Draws the keys. */
-internal class KeyPainter(look: Look, private val lean: Lean) {
+internal class KeyPainter(private val look: Look, private val lean: Lean) {
     private val pen = look.pen
     private val paint = pen.paint
     private val stroke = pen.stroke
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val icons = look.icons
     private val path = Path()
 

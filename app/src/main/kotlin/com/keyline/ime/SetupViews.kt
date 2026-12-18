@@ -6,10 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
-import android.widget.FrameLayout
 import com.keyline.engine.Layout
 import kotlin.math.roundToInt
 
@@ -28,7 +25,30 @@ internal class SetupColors(
     /** A button not chosen, among several. */
     val segment: Int,
     val danger: Int,
+    /** The accents to choose from, as this theme shows them. */
+    val accents: List<Int>,
 ) {
+    /** These colors, [t] of the way to [to]. */
+    fun toward(to: SetupColors, t: Float): SetupColors {
+        if (t >= 1f) return to
+        fun mix(color: (SetupColors) -> Int) = blend(color(this), color(to), t)
+        return SetupColors(
+            bg = mix { it.bg },
+            surface = mix { it.surface },
+            field = mix { it.field },
+            bar = mix { it.bar },
+            text = mix { it.text },
+            dim = mix { it.dim },
+            accent = mix { it.accent },
+            accentText = mix { it.accentText },
+            letters = mix { it.letters },
+            line = mix { it.line },
+            segment = mix { it.segment },
+            danger = mix { it.danger },
+            accents = accents.zip(to.accents) { a, b -> blend(a, b, t) },
+        )
+    }
+
     companion object {
         /** The settings screen in the keyboard's theme. */
         fun of(k: KeylineColors) = SetupColors(
@@ -44,13 +64,16 @@ internal class SetupColors(
             line = blend(k.background, k.text, 0.13f),
             segment = if (k.isDark) blend(k.background, k.text, 0.15f) else k.keyAlt,
             danger = if (k.isDark) 0xFFF2A39B.toInt() else 0xFFB3261E.toInt(),
+            accents = Accent.entries.map { if (k.isDark) it.onDark else it.onLight },
         )
     }
 }
 
 /** A view the setup screen draws itself; only ever made in code. */
 @SuppressLint("ViewConstructor")
-internal abstract class SetupView(context: Context, protected val colors: SetupColors) : View(context) {
+internal abstract class SetupView(context: Context, private val palette: () -> SetupColors) : View(context) {
+    /** Changes as the theme does: don't keep it. */
+    protected val colors get() = palette()
     protected val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     /** Dp to whole pixels. */
@@ -59,7 +82,7 @@ internal abstract class SetupView(context: Context, protected val colors: SetupC
 
 /** A square switch: an outlined track and thumb when off; filled in the accent when on. */
 @SuppressLint("ViewConstructor")
-internal class SquareSwitch(context: Context, colors: SetupColors, on: Boolean) : SetupView(context, colors) {
+internal class SquareSwitch(context: Context, palette: () -> SetupColors, on: Boolean) : SetupView(context, palette) {
     var on = on
         set(value) {
             field = value
@@ -93,56 +116,21 @@ internal class SquareSwitch(context: Context, colors: SetupColors, on: Boolean) 
     }
 }
 
-/** An accent to choose: a square of it, framed if it is the one chosen. */
+/** An accent to choose: a square of it, framed if it is the one selected. */
 @SuppressLint("ViewConstructor")
-internal class Swatch(context: Context, colors: SetupColors, private val color: Int, private val chosen: Boolean) :
-    SetupView(context, colors) {
+internal class Swatch(context: Context, palette: () -> SetupColors, private val accent: Accent) :
+    SetupView(context, palette) {
     override fun onDraw(canvas: Canvas) {
         fun square(half: Float) =
             canvas.drawRect(width / 2f - half, height / 2f - half, width / 2f + half, height / 2f + half, paint)
-        if (chosen) {
+        if (isSelected) {
             paint.color = colors.text
             square(dp(20f))
             paint.color = colors.surface
             square(dp(18f))
         }
-        paint.color = color
+        paint.color = colors.accents[accent.ordinal]
         square(dp(14f))
-    }
-}
-
-/** The keyboard itself, as the settings have it, to look at and not to touch. */
-@SuppressLint("ViewConstructor")
-internal class KeyboardPreview(context: Context) : FrameLayout(context) {
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    }
-
-    /** Draws it afresh, the strip or the full keyboard. */
-    fun show(full: Boolean) {
-        removeAllViews()
-        val keyboard = KeylineView(context).apply {
-            compact = Prefs.compact(context)
-            enterGesture = Prefs.enterGesture(context)
-            numberRow = Prefs.numberRow(context)
-            hideComma = Prefs.hideComma(context)
-            if (full) setBase(KeylineView.BASE_FULL)
-            setSuggestions(arrayOf("weather", "wealthy", "weathered"), 0, 3)
-            if (!full) setTapMarks("weather".mapIndexed { i, c -> Layout.x(c - 'a') + MISSES[i] })
-        }
-        // Without the see-through band, which is for popups.
-        addView(keyboard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = -keyboard.bandHeight
-        })
-    }
-
-    override fun onInterceptTouchEvent(e: MotionEvent) = true
-
-    /** Not for the keyboard, which would leave room for the navigation bar. */
-    override fun dispatchApplyWindowInsets(insets: WindowInsets) = insets
-
-    private companion object {
-        val MISSES = floatArrayOf(0.13f, -0.09f, 0.15f, -0.11f, 0.08f, -0.17f, 0.11f)
     }
 }
 
@@ -150,11 +138,11 @@ internal class KeyboardPreview(context: Context) : FrameLayout(context) {
 @SuppressLint("ViewConstructor")
 internal class TileView(
     context: Context,
-    colors: SetupColors,
+    palette: () -> SetupColors,
     val compact: Boolean,
-    /** With other colors, for the half of it past a slant: a theme that is light or dark. */
-    private val others: SetupColors? = null,
-) : SetupView(context, colors) {
+    /** Other colors, for the half of it past a slant: a theme that is light or dark. */
+    private val others: (() -> SetupColors)? = null,
+) : SetupView(context, palette) {
     private val half = Path()
 
     override fun onDraw(canvas: Canvas) {
@@ -170,7 +158,7 @@ internal class TileView(
         half.close()
         canvas.save()
         canvas.clipPath(half)
-        draw(canvas, others)
+        draw(canvas, others())
         canvas.restore()
     }
 
@@ -216,13 +204,7 @@ internal class TileView(
 
 /** The strip, staggered and coloured as on the keyboard, with taps spelling "keyline". */
 @SuppressLint("ViewConstructor")
-internal class StripView(context: Context, colors: SetupColors, font: Typeface) : SetupView(context, colors) {
-    private val rowColors = intArrayOf(
-        colors.letters,
-        blend(colors.letters, colors.accent, 0.35f),
-        blend(colors.letters, colors.accent, 0.7f),
-    )
-
+internal class StripView(context: Context, palette: () -> SetupColors, font: Typeface) : SetupView(context, palette) {
     init {
         paint.textAlign = Paint.Align.CENTER
         paint.typeface = font
@@ -263,7 +245,7 @@ internal class StripView(context: Context, colors: SetupColors, font: Typeface) 
         val baseline = baseline()
         for (l in 0 until Layout.LETTERS) {
             val row = Layout.row(l)
-            paint.color = rowColors[row]
+            paint.color = blend(colors.letters, colors.accent, 0.35f * row)
             val y = dp(46f) + (row - 1) * dp(6.5f)
             canvas.drawText(('a' + l).toString(), toPx(Layout.x(l)), y - baseline, paint)
         }
@@ -290,12 +272,11 @@ internal enum class Gesture { TAP, SPACE, HOLD, LEFT }
 
 /** The gestures' line icons, in the accent. */
 @SuppressLint("ViewConstructor")
-internal class GestureIcon(context: Context, colors: SetupColors, private val gesture: Gesture) :
-    SetupView(context, colors) {
+internal class GestureIcon(context: Context, palette: () -> SetupColors, private val gesture: Gesture) :
+    SetupView(context, palette) {
     private val path = Path()
 
     init {
-        paint.color = colors.accent
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -304,6 +285,7 @@ internal class GestureIcon(context: Context, colors: SetupColors, private val ge
     /** Drawn on a 34 by 34 grid. */
     override fun onDraw(canvas: Canvas) {
         val u = width / 34f
+        paint.color = colors.accent
         paint.strokeWidth = 1.8f * u
         path.reset()
         when (gesture) {

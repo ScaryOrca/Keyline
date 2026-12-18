@@ -153,12 +153,17 @@ class KeylineService :
     private val clipExpiry = Runnable { if (view != null && isInputViewShown && taps.isEmpty()) refresh() }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
 
-    /** The view again, in new colors or a new size; if it is showing, set up for the field as before. */
-    private val remakeView = Runnable {
+    /** The keyboard in the theme now chosen, and the navigation bar with it. */
+    private val recolorView = Runnable { view?.let { v -> v.recolor { styleNavigationBar(v) } } }
+
+    /** The view again, in a new size; if it is showing, set up for the field as before. */
+    private fun remakeView() {
         if (taps.isNotEmpty()) currentInputConnection?.finishComposingText()
         resetWord()
+        val old = view
         setInputView(onCreateInputView())
         currentInputEditorInfo?.takeIf { isInputViewShown }?.let { onStartInputView(it, true) }
+        if (old != null) view?.replace(old)
     }
 
     // ------------------------------------------------------------- lifecycle
@@ -184,11 +189,12 @@ class KeylineService :
             Prefs.NUMBER_ROW -> view.numberRow = Prefs.numberRow(this)
             Prefs.HIDE_COMMA -> view.hideComma = Prefs.hideComma(this)
             Prefs.RECENT_EMOJI -> view.reloadRecentEmoji()
-            Prefs.THEME, Prefs.ACCENT, Prefs.HEIGHT -> {
-                // Once, if several change together (an import).
-                handler.removeCallbacks(remakeView)
-                handler.post(remakeView)
+            // Once, if both change together (an import).
+            Prefs.THEME, Prefs.ACCENT -> {
+                handler.removeCallbacks(recolorView)
+                handler.post(recolorView)
             }
+            Prefs.HEIGHT -> remakeView()
         }
     }
 

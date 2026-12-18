@@ -14,10 +14,10 @@ import kotlin.math.min
  * What rises out of the keyboard under a finger: the key it pressed, larger, or
  * a row of choices it holds open.
  */
-internal class Popups(private val view: View, look: Look) {
+internal class Popups(private val view: View, private val look: Look) {
     private val pen = look.pen
     private val paint = pen.paint
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val band = look.sizes.band.toFloat()
     private val path = Path()
 

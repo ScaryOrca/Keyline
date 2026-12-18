@@ -35,7 +35,6 @@
     <string name="vibration_phone">Phone</string>
     <string name="vibration_light">Light</string>
     <string name="vibration_strong">Strong</string>
-    <string name="setup_preview_full">Full keyboard</string>
     <string name="setup_section_keyboard">Keyboard</string>
     <string name="setup_section_typing">Typing</string>
     <string name="setup_section_learned">What Keyline has learned</string>

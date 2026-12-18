@@ -115,7 +115,7 @@ internal class KeylineView(context: Context) : View(context) {
     private val look = Look(context)
     private val pen = look.pen
     private val paint = pen.paint
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val sizes = look.sizes
 
     private val lean = Lean(pen)
@@ -283,8 +283,24 @@ internal class KeylineView(context: Context) : View(context) {
 
     val isDark get() = colors.isDark
 
-    /** The height of the see-through band on top, above the keyboard itself. */
-    val bandHeight get() = sizes.band
+    private val fade = ColorFade()
+
+    /** Fades to the theme now chosen. Calls [onFrame] for each step, for what is around the keyboard. */
+    fun recolor(onFrame: () -> Unit) {
+        val from = look.colors
+        val to = KeylineColors.of(context)
+        fade.start {
+            look.colors = from.toward(to, it)
+            invalidate()
+            onFrame()
+        }
+    }
+
+    /** Takes the place of [old], the same but for its measures: the same keyboard, clear of the same navigation area. */
+    fun replace(old: KeylineView) {
+        bottomInset = old.bottomInset
+        if (base == BASE_STRIP && old.base == BASE_FULL) setBase(BASE_FULL)
+    }
 
     /** Shows the recent emoji as saved, after a backup has replaced them. */
     fun reloadRecentEmoji() {
@@ -300,6 +316,7 @@ internal class KeylineView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         handler.removeCallbacksAndMessages(null)
         slide?.cancel()
+        fade.finish()
         pointers.clear()
         magnifier = null
         deleteRepeat = null

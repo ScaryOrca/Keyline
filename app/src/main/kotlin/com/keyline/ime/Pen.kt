@@ -39,7 +39,7 @@ internal class Pen(private val context: Context) {
 
     /** Lines with round ends and corners, as the emoji panel's icons have, or plain ones. */
     fun roundLines(round: Boolean) {
-        stroke.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.BUTT
+        stroke.strokeCap = if (round) Paint.Cap.ROUND else Paint.Cap.SQUARE
         stroke.strokeJoin = if (round) Paint.Join.ROUND else Paint.Join.MITER
     }
 

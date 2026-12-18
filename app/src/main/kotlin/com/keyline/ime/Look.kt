@@ -7,7 +7,9 @@ import android.view.ViewConfiguration
 /** What the keyboard's parts share: what they are drawn with, and how big things are. */
 internal class Look(context: Context) {
     val pen = Pen(context)
-    val colors = KeylineColors.of(context)
+
+    /** Changes as the theme does: don't keep it. */
+    var colors = KeylineColors.of(context)
     val icons = KeyIcons(pen)
     val sizes = Sizes(context, pen)
 }

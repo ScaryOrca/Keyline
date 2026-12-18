@@ -18,6 +18,7 @@ import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.CheckBox
 import android.widget.EditText
@@ -46,20 +47,14 @@ import kotlin.math.roundToInt
  * main gestures, and credits. In the keyboard's theme.
  */
 class SetupActivity : Activity() {
+    /** The colors now; on the way from one theme to another, some in between. */
     private lateinit var palette: SetupColors
+    private val fade = ColorFade()
     private lateinit var regular: Typeface
     private lateinit var semibold: Typeface
     private lateinit var bold: Typeface
 
     private lateinit var setupSlot: FrameLayout
-    private lateinit var stripTile: TileView
-    private lateinit var compactTile: TileView
-    private lateinit var tryField: EditText
-    private lateinit var scroll: ScrollView
-
-    /** The keyboard as it will look; and whether that is the full one. */
-    private lateinit var preview: KeyboardPreview
-    private var previewFull = false
 
     /** What it has learned: the words known, the taps seen, and their spread. */
     private lateinit var stats: List<TextView>
@@ -70,38 +65,24 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportClips = savedInstanceState?.getBoolean(EXPORT_CLIPS) ?: false
-        previewFull = savedInstanceState?.getBoolean(PREVIEW_FULL) ?: false
         regular = bundledFont(this, 400, "sans-serif")
         semibold = bundledFont(this, 600, "sans-serif-medium")
         bold = bundledFont(this, 700, "sans-serif-medium")
-        build()
-    }
-
-    /** Makes the whole screen, in the theme chosen. */
-    private fun build() {
         val colors = KeylineColors.of(this)
         palette = SetupColors.of(colors)
-        // For the dialogs and the text field's handles.
-        setTheme(
-            if (colors.isDark) android.R.style.Theme_Material_NoActionBar
-            else android.R.style.Theme_Material_Light_NoActionBar,
-        )
-        styleWindow(colors.isDark)
+        styleFor(colors.isDark)
+        styleWindow()
 
         setupSlot = FrameLayout(this)
-        tryField = tryField()
-        preview = KeyboardPreview(this)
         val page = vertical().apply {
             addView(hero())
-            addView(StripView(context, palette, regular), LayoutParams(MATCH_PARENT, dp(84)))
+            addView(StripView(context, ::palette, regular), LayoutParams(MATCH_PARENT, dp(84)))
             addView(setupSlot, inset(top = 18))
-            addView(tryField, inset(top = 14))
+            addView(tryField(), inset(top = 14))
             addView(header(R.string.setup_section_look))
             addView(themeTiles(), inset())
-            addView(if (wallpaperColors()) wallpaperNote() else accents(), inset(top = 10, bottom = 10))
-            addView(feelSettings(), inset(bottom = 10))
-            addView(previewChoice(), inset())
-            addView(preview, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(accentsOrNote(), inset(top = 10, bottom = 10))
+            addView(feelSettings(), inset())
             addView(header(R.string.setup_section_keyboard))
             addView(layoutTiles(), inset(bottom = 10))
             addView(keyboardSettings(), inset())
@@ -116,40 +97,67 @@ class SetupActivity : Activity() {
             addView(about())
         }
         setContentView(edgeToEdge(page))
-        showPreview()
     }
 
-    /** Makes the screen again after a change of colors, as far down and with the same text. */
-    private fun rebuild() {
-        val y = scroll.scrollY
-        val text = tryField.text.toString()
-        val cursor = tryField.selectionStart.takeIf { tryField.hasFocus() }
-        build()
-        tryField.setText(text)
-        if (cursor != null) {
-            tryField.requestFocus()
-            tryField.setSelection(cursor)
+    /**
+     * Does [paint] to the view now, and again each time the colors or the settings
+     * change: nothing is made anew for that, so nothing moves.
+     */
+    private fun <V : View> V.painted(paint: V.() -> Unit): V = apply {
+        paint()
+        val others = tag as? Painter
+        tag = Painter {
+            others?.paint()
+            paint()
         }
-        showAll()
-        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    private fun interface Painter {
+        fun paint()
+    }
+
+    private fun repaint(view: View) {
+        (view.tag as? Painter)?.paint()
+        if (view is SetupView) view.invalidate()
+        if (view is ViewGroup) for (i in 0 until view.childCount) repaint(view.getChildAt(i))
+    }
+
+    /** Shows the settings as they are now, fading to the theme if that has changed. */
+    private fun showChanges() {
+        val from = palette
+        val colors = KeylineColors.of(this)
+        val to = SetupColors.of(colors)
+        styleFor(colors.isDark)
+        fade.start {
+            palette = from.toward(to, it)
+            styleWindow()
+            repaint(findViewById(android.R.id.content))
+        }
     }
 
     /** Everything that can change while the screen is away. */
     private fun showAll() {
         showSetup()
-        showLayout()
         whenLoaded(::showStats)
     }
 
-    /** The bars the screen's colour, their icons dark on light. */
+    /** What isn't drawn here, light or dark: the dialogs, and the bars' icons. */
+    private fun styleFor(dark: Boolean) {
+        setTheme(
+            if (dark) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar,
+        )
+        window.setDarkBarIcons(!dark, status = true)
+    }
+
+    /** The window and its bars in the screen's color. */
     @Suppress("DEPRECATION")
-    private fun styleWindow(dark: Boolean) {
+    private fun styleWindow() {
         window.setBackgroundDrawable(ColorDrawable(palette.bg))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             window.statusBarColor = palette.bg
             window.navigationBarColor = palette.bg
         }
-        window.setDarkBarIcons(!dark, status = true)
     }
 
     /**
@@ -158,12 +166,12 @@ class SetupActivity : Activity() {
      */
     @Suppress("DEPRECATION")
     private fun edgeToEdge(page: View): View {
-        scroll = ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             clipToPadding = false
             addView(page)
         }
         return FrameLayout(this).apply {
-            setBackgroundColor(palette.bg)
+            painted { fillWith(palette.bg) }
             addView(scroll)
             setOnApplyWindowInsetsListener { v, insets ->
                 v.setPadding(0, insets.systemWindowInsetTop, 0, 0)
@@ -194,8 +202,8 @@ class SetupActivity : Activity() {
     /** The name; the strip goes below, as someone types "keyline" on it. */
     private fun hero(): View = vertical().apply {
         pad(22, 28, 22, 22)
-        addView(label(getString(R.string.app_name), 40, bold, palette.text))
-        addView(label(getString(R.string.setup_tagline), 16, regular, palette.dim))
+        addView(label(getString(R.string.app_name), 40, bold) { it.text })
+        addView(label(getString(R.string.setup_tagline), 16, regular) { it.dim })
     }
 
     /** Setup's two steps, ticked as they're done; once both are, one line saying so. */
@@ -206,10 +214,10 @@ class SetupActivity : Activity() {
     }
 
     private fun readyRow(): View = row().apply {
-        val dot = View(context).apply { background = ColorDrawable(palette.accent) }
+        val dot = View(context).painted { fillWith(palette.accent) }
         addView(dot, LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(14) })
         addView(titled(R.string.setup_ready, R.string.setup_ready_sub), fill())
-        addView(label(getString(R.string.setup_switch_action), 14, semibold, palette.accent).apply {
+        addView(label(getString(R.string.setup_switch_action), 14, semibold) { it.accent }.apply {
             pad(12, 8, 0, 8)
             setOnClickListener { showPicker() }
         })
@@ -232,14 +240,14 @@ class SetupActivity : Activity() {
 
     private fun step(n: Int, done: Boolean, title: Int, sub: Int, action: Int?, onClick: () -> Unit): View =
         row().apply {
-            val number = label(if (done) "✓" else "$n", 14, bold, if (done) palette.accentText else palette.dim)
+            val number = label(if (done) "✓" else "$n", 14, bold) { if (done) it.accentText else it.dim }
             number.gravity = Gravity.CENTER
-            number.background = if (done) ColorDrawable(palette.accent) else outline(palette.dim)
+            number.painted { if (done) fillWith(palette.accent) else outline(palette.dim) }
             addView(number, LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(14) })
             addView(titled(title, sub), fill())
             if (action != null) {
-                val button = label(getString(action), 14, bold, palette.accentText)
-                button.background = ColorDrawable(palette.accent)
+                val button = label(getString(action), 14, bold) { it.accentText }
+                button.painted { fillWith(palette.accent) }
                 button.pad(14, 9, 14, 9)
                 button.setOnClickListener { onClick() }
                 addView(button, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(10) })
@@ -264,10 +272,14 @@ class SetupActivity : Activity() {
             InputType.TYPE_TEXT_FLAG_MULTI_LINE
         minLines = 3
         gravity = Gravity.TOP
-        background = ColorDrawable(palette.field)
         pad(16, 14, 16, 14)
-        setTextColor(palette.text)
-        setHintTextColor(palette.dim)
+        painted {
+            fillWith(palette.field)
+            setTextColor(palette.text)
+            setHintTextColor(palette.dim)
+            highlightColor = blend(palette.field, palette.accent, 0.4f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) textCursorDrawable?.setTint(palette.accent)
+        }
         typeface = regular
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     }
@@ -287,45 +299,53 @@ class SetupActivity : Activity() {
     }
 
     private fun themeTile(theme: Theme): View = vertical().apply {
-        val accent = Prefs.accent(context)
-        fun of(theme: Theme) = SetupColors.of(KeylineColors.of(context, theme, accent))
-        val picture = if (theme == Theme.AUTO) {
-            TileView(context, of(Theme.DARK), compact = false, others = of(Theme.LIGHT))
-        } else {
-            TileView(context, of(theme), compact = false)
+        fun colors(theme: Theme) = SetupColors.of(KeylineColors.of(context, theme))
+        val main = if (theme == Theme.AUTO) Theme.DARK else theme
+        var accent = Prefs.accent(context)
+        var first = colors(main)
+        var second = colors(Theme.LIGHT)
+        val picture = TileView(context, { first }, compact = false, { second }.takeIf { theme == Theme.AUTO })
+        picture.painted {
+            // Only for a new accent, not at every step of the fade.
+            if (accent != Prefs.accent(context)) {
+                accent = Prefs.accent(context)
+                first = colors(main)
+                second = colors(Theme.LIGHT)
+            }
         }
         pad(10, 10, 10, 10)
         addView(picture, LayoutParams(MATCH_PARENT, dp(46)))
-        addView(label(getString(THEME_NAMES.getValue(theme)), 13, semibold, palette.text).apply { pad(0, 9, 0, 0) })
-        frame(theme == Prefs.theme(context))
+        addView(label(getString(THEME_NAMES.getValue(theme)), 13, semibold) { it.text }.apply { pad(0, 9, 0, 0) })
+        painted { frame(theme == Prefs.theme(context)) }
         setOnClickListener {
             if (theme == Prefs.theme(context)) return@setOnClickListener
             Prefs.setTheme(context, theme)
-            rebuild()
+            showChanges()
         }
     }
 
-    /** Whether the theme takes its colors, accent and all, from the wallpaper. */
-    private fun wallpaperColors() = Prefs.theme(this).let { it == Theme.WALLPAPER && it in Theme.available }
-
-    private fun wallpaperNote(): View = label(getString(R.string.setup_wallpaper_note), 13, regular, palette.dim).apply {
-        background = ColorDrawable(palette.surface)
-        pad(16, 14, 16, 14)
+    /** The accents, or for a theme that takes its colors from the wallpaper, a note saying so in their place. */
+    private fun accentsOrNote(): View = FrameLayout(this).apply {
+        fun wallpaper() = Prefs.theme(context) == Theme.WALLPAPER && Theme.WALLPAPER in Theme.available
+        painted { fillWith(palette.surface) }
+        addView(accents().painted { visibility = if (wallpaper()) View.INVISIBLE else View.VISIBLE })
+        val note = label(getString(R.string.setup_wallpaper_note), 13, regular) { it.dim }
+        note.gravity = Gravity.CENTER_VERTICAL
+        note.pad(16, 8, 16, 8)
+        note.painted { visibility = if (wallpaper()) View.VISIBLE else View.INVISIBLE }
+        addView(note, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 
     private fun accents(): View = LinearLayout(this).apply {
-        background = ColorDrawable(palette.surface)
         pad(6, 4, 6, 4)
-        val isDark = KeylineColors.of(context).isDark
         for (accent in Accent.entries) {
-            val chosen = accent == Prefs.accent(context)
-            val swatch = Swatch(context, palette, if (isDark) accent.onDark else accent.onLight, chosen)
+            val swatch = Swatch(context, ::palette, accent)
             swatch.contentDescription = getString(ACCENT_NAMES.getValue(accent))
-            swatch.isSelected = chosen
+            swatch.painted { isSelected = accent == Prefs.accent(context) }
             swatch.setOnClickListener {
                 if (accent == Prefs.accent(context)) return@setOnClickListener
                 Prefs.setAccent(context, accent)
-                rebuild()
+                showChanges()
             }
             addView(swatch, fill(dp(48)))
         }
@@ -334,7 +354,6 @@ class SetupActivity : Activity() {
     private fun feelSettings(): View = group().apply {
         addView(choice(R.string.setup_height, KeyHeight.entries, HEIGHT_NAMES, Prefs::height) {
             Prefs.setHeight(context, it)
-            showPreview()
         })
         addView(choice(R.string.setup_vibration, Vibration.entries, VIBRATION_NAMES, Prefs::vibration) {
             Prefs.setVibration(context, it)
@@ -351,90 +370,60 @@ class SetupActivity : Activity() {
         set: View.(T) -> Unit,
     ): View = vertical().apply {
         pad(16, 14, 16, 16)
-        addView(label(getString(title), 16, semibold, palette.text).apply { pad(0, 0, 0, 10) })
+        addView(label(getString(title), 16, semibold) { it.text }.apply { pad(0, 0, 0, 10) })
         addView(segments(values, names, { get(context) }, set))
     }
 
     /** Buttons side by side, the one chosen in the accent. */
-    private fun <T> segments(values: List<T>, names: Map<T, Int>, get: () -> T, set: View.(T) -> Unit): View {
-        val buttons = values.map { value ->
-            label(getString(names.getValue(value)), 13, semibold, palette.text).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-            }
-        }
-        fun show() {
-            for ((button, value) in buttons.zip(values)) {
-                val chosen = value == get()
-                button.background = ColorDrawable(if (chosen) palette.accent else palette.segment)
-                button.setTextColor(if (chosen) palette.accentText else palette.text)
-                button.isSelected = chosen
-            }
-        }
-        show()
-        return LinearLayout(this).apply {
-            for ((button, value) in buttons.zip(values)) {
+    private fun <T> segments(values: List<T>, names: Map<T, Int>, get: () -> T, set: View.(T) -> Unit): View =
+        LinearLayout(this).apply {
+            for (value in values) {
+                val button = label(getString(names.getValue(value)), 13, semibold) {
+                    if (value == get()) it.accentText else it.text
+                }
+                button.gravity = Gravity.CENTER
+                button.maxLines = 1
+                button.painted {
+                    isSelected = value == get()
+                    fillWith(if (isSelected) palette.accent else palette.segment)
+                }
                 button.setOnClickListener {
-                    button.set(value)
-                    show()
+                    it.set(value)
+                    repaint(this)
                 }
                 addView(button, fill(dp(44)))
             }
         }
-    }
-
-    private fun previewChoice(): View = segments(
-        listOf(false, true),
-        mapOf(false to R.string.setup_strip, true to R.string.setup_preview_full),
-        { previewFull },
-    ) {
-        previewFull = it
-        showPreview()
-    }
-
-    private fun showPreview() = preview.show(previewFull)
 
     // -------------------------------------------------------------- settings
 
     /** The strip or compact, as pictures to choose from. */
-    private fun layoutTiles(): View {
-        stripTile = TileView(this, palette, compact = false)
-        compactTile = TileView(this, palette, compact = true)
-        return LinearLayout(this).apply {
-            addView(
-                tile(stripTile, R.string.setup_strip, R.string.setup_strip_sub),
-                fill(MATCH_PARENT).apply { rightMargin = dp(5) },
-            )
-            addView(
-                tile(compactTile, R.string.setup_compact, R.string.setup_compact_sub),
-                fill(MATCH_PARENT).apply { leftMargin = dp(5) },
-            )
-        }
+    private fun layoutTiles(): View = LinearLayout(this).apply {
+        addView(
+            tile(TileView(context, ::palette, compact = false), R.string.setup_strip, R.string.setup_strip_sub),
+            fill(MATCH_PARENT).apply { rightMargin = dp(5) },
+        )
+        addView(
+            tile(TileView(context, ::palette, compact = true), R.string.setup_compact, R.string.setup_compact_sub),
+            fill(MATCH_PARENT).apply { leftMargin = dp(5) },
+        )
     }
 
     private fun tile(picture: TileView, name: Int, sub: Int): View = vertical().apply {
+        painted { frame(picture.compact == Prefs.compact(context)) }
         pad(12, 12, 12, 12)
         addView(picture, LayoutParams(MATCH_PARENT, dp(74)))
-        addView(label(getString(name), 15, semibold, palette.text).apply { pad(0, 10, 0, 2) })
-        addView(label(getString(sub), 12, regular, palette.dim))
+        addView(label(getString(name), 15, semibold) { it.text }.apply { pad(0, 10, 0, 2) })
+        addView(label(getString(sub), 12, regular) { it.dim })
         setOnClickListener {
             Prefs.setCompact(context, picture.compact)
-            showLayout()
-            showPreview()
-        }
-    }
-
-    /** Frames the chosen layout's tile in the accent. */
-    private fun showLayout() {
-        val compact = Prefs.compact(this)
-        for (picture in listOf(stripTile, compactTile)) {
-            (picture.parent as View).frame(picture.compact == compact)
+            repaint(parent as View)
         }
     }
 
     /** A tile's background, with an accent frame if it is the one chosen. */
     private fun View.frame(chosen: Boolean) {
-        background = GradientDrawable().apply {
+        shape().apply {
             setColor(palette.surface)
             setStroke(dp(2), if (chosen) palette.accent else palette.surface)
         }
@@ -454,28 +443,27 @@ class SetupActivity : Activity() {
 
     /** A setting: its name and what it does, and a square switch; the whole row toggles it. */
     private fun toggle(title: Int, sub: Int, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) = row().apply {
-        val switch = SquareSwitch(context, palette, get(context))
+        val switch = SquareSwitch(context, ::palette, get(context)).painted { on = get(context) }
         addView(titled(title, sub), fill())
         addView(switch, LayoutParams(dp(44), dp(24)).apply { leftMargin = dp(14) })
         contentDescription = getString(title)
         setOnClickListener {
             switch.on = !switch.on
             set(context, switch.on)
-            showPreview()
         }
     }
 
     /** What it has learned, as three numbers. */
     private fun learned(): View {
-        stats = List(3) { label("–", 22, bold, palette.text).apply { maxLines = 1 } }
+        stats = List(3) { label("–", 22, bold) { it.text }.apply { maxLines = 1 } }
         val names = listOf(R.string.setup_stat_words, R.string.setup_stat_taps, R.string.setup_stat_spread)
         return LinearLayout(this).apply {
             for ((i, number) in stats.withIndex()) {
                 val box = vertical().apply {
-                    background = ColorDrawable(palette.surface)
+                    painted { fillWith(palette.surface) }
                     pad(10, 14, 10, 14)
                     addView(number)
-                    addView(label(getString(names[i]), 12, regular, palette.dim))
+                    addView(label(getString(names[i]), 12, regular) { it.dim })
                 }
                 addView(box, fill(MATCH_PARENT).apply { if (i > 0) leftMargin = dp(10) })
             }
@@ -491,10 +479,10 @@ class SetupActivity : Activity() {
         spread.text = String.format(Locale.getDefault(), "%.2f", decoder.touchModel.sigma)
     }
 
-    private fun forgetButton(): View = label(getString(R.string.setup_reset), 15, semibold, palette.danger).apply {
+    private fun forgetButton(): View = label(getString(R.string.setup_reset), 15, semibold) { it.danger }.apply {
         gravity = Gravity.CENTER
         pad(0, 13, 0, 13)
-        background = outline(palette.line)
+        painted { outline(palette.line) }
         setOnClickListener {
             AlertDialog.Builder(context)
                 .setMessage(R.string.setup_reset_confirm)
@@ -557,7 +545,6 @@ class SetupActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(EXPORT_CLIPS, exportClips)
-        outState.putBoolean(PREVIEW_FULL, previewFull)
     }
 
     @Deprecated("Its replacement needs AndroidX")
@@ -627,8 +614,11 @@ class SetupActivity : Activity() {
             save()
         }
         Engine.get(this).replaceLearned(backup.words, backup.touch)
-        rebuild()
-        whenLoaded { say(R.string.setup_imported) }
+        showChanges()
+        whenLoaded {
+            showStats()
+            say(R.string.setup_imported)
+        }
     }
 
     /** What [use] gives, or null if the file can't be read or written: other apps provide them, and fail in their own ways. */
@@ -648,12 +638,12 @@ class SetupActivity : Activity() {
 
     /** The main gestures, with the full list a tap away. */
     private fun gestures(): View {
-        val all = label(getString(R.string.setup_gestures), 14, regular, palette.text).apply {
+        val all = label(getString(R.string.setup_gestures), 14, regular) { it.text }.apply {
             setLineSpacing(dp(3).toFloat(), 1f)
             pad(16, 14, 16, 4)
             visibility = View.GONE
         }
-        val more = label(getString(R.string.setup_all_gestures), 14, semibold, palette.accent).apply {
+        val more = label(getString(R.string.setup_all_gestures), 14, semibold) { it.accent }.apply {
             pad(16, 14, 16, 14)
             setOnClickListener {
                 val open = all.visibility != View.VISIBLE
@@ -675,7 +665,7 @@ class SetupActivity : Activity() {
         gravity = Gravity.TOP
         pad(16, 13, 16, 13)
         addView(
-            GestureIcon(context, palette, icon),
+            GestureIcon(context, ::palette, icon),
             LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(14) },
         )
         addView(titled(title, sub), fill())
@@ -693,7 +683,7 @@ class SetupActivity : Activity() {
             }
             append(getString(R.string.setup_credits))
         }
-        return label(text, 12, regular, palette.dim).apply {
+        return label(text, 12, regular) { it.dim }.apply {
             setLineSpacing(dp(2).toFloat(), 1f)
             pad(22, 24, 22, 28)
         }
@@ -709,11 +699,11 @@ class SetupActivity : Activity() {
     private fun View.pad(left: Int, top: Int, right: Int, bottom: Int) =
         setPadding(dp(left), dp(top), dp(right), dp(bottom))
 
-    private fun label(s: String, sp: Int, face: Typeface, color: Int) = TextView(this).apply {
+    private fun label(s: String, sp: Int, face: Typeface, color: (SetupColors) -> Int) = TextView(this).apply {
         text = s
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat())
         typeface = face
-        setTextColor(color)
+        painted { setTextColor(color(palette)) }
         includeFontPadding = false
     }
 
@@ -727,34 +717,45 @@ class SetupActivity : Activity() {
         setMargins(dp(16), dp(top), dp(16), dp(bottom))
     }
 
-    private fun outline(color: Int) = GradientDrawable().apply { setStroke(max(1, dp(1.5f)), color) }
+    /** Fills the view's background, changing the one it has if it can. */
+    private fun View.fillWith(color: Int) {
+        val had = background as? ColorDrawable
+        if (had != null) had.color = color else background = ColorDrawable(color)
+    }
+
+    private fun View.outline(color: Int) = shape().setStroke(max(1, dp(1.5f)), color)
+
+    /** The view's background as a shape, made if it has none. */
+    private fun View.shape() = background as? GradientDrawable ?: GradientDrawable().also { background = it }
 
     private fun header(title: Int): View =
-        label(getString(title).uppercase(Locale.getDefault()), 12, bold, palette.accent).apply {
+        label(getString(title).uppercase(Locale.getDefault()), 12, bold) { it.accent }.apply {
             letterSpacing = 0.12f
             pad(22, 28, 22, 10)
         }
 
     /** A block of rows on the surface colour, a hairline between each. */
     private fun group() = vertical().apply {
-        background = ColorDrawable(palette.surface)
-        dividerDrawable = GradientDrawable().apply {
-            setColor(palette.line)
-            setSize(1, max(1, dp(1)))
+        val line = GradientDrawable().apply { setSize(1, max(1, dp(1))) }
+        painted {
+            fillWith(palette.surface)
+            line.setColor(palette.line)
+            invalidate()
         }
+        dividerDrawable = line
         showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
     }
 
     private fun row() = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         pad(16, 14, 16, 14)
-        background = ColorDrawable(palette.surface)
+        painted { fillWith(palette.surface) }
         minimumHeight = dp(56)
     }
 
     private fun titled(title: Int, sub: Int): View = vertical().apply {
-        addView(label(getString(title), 16, semibold, palette.text))
-        addView(label(getString(sub), 13, regular, palette.dim).apply {
+        addView(label(getString(title), 16, semibold) { it.text })
+        addView(label(getString(sub), 13, regular) { it.dim }.apply {
             pad(0, 3, 0, 0)
             setLineSpacing(dp(1).toFloat(), 1f)
         })
@@ -765,7 +766,6 @@ class SetupActivity : Activity() {
         const val EXPORT = 1
         const val IMPORT = 2
         const val EXPORT_CLIPS = "export_clips"
-        const val PREVIEW_FULL = "preview_full"
 
         val THEME_NAMES = mapOf(
             Theme.AUTO to R.string.theme_auto,

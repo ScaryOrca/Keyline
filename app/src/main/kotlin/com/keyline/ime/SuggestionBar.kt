@@ -9,11 +9,11 @@ import android.view.View
 import kotlin.math.max
 
 /** The suggestions over the strip and the full keyboard, scrolled sideways. */
-internal class SuggestionBar(private val view: View, look: Look) {
+internal class SuggestionBar(private val view: View, private val look: Look) {
     private val pen = look.pen
     private val paint = pen.paint
     private val stroke = pen.stroke
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val icons = look.icons
     private val fade = Paint()
 

@@ -20,14 +20,14 @@ import kotlin.math.min
  */
 internal class Magnifier(
     private val view: View,
-    look: Look,
+    private val look: Look,
     val owner: Pointer,
     /** The place along the strip of the letter held. */
     private val start: Int,
 ) {
     private val pen = look.pen
     private val paint = pen.paint
-    private val colors = look.colors
+    private val colors get() = look.colors
     private val height = look.sizes.bar
 
     /** The pick's place along the strip. */

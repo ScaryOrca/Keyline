@@ -48,11 +48,10 @@ internal class KeylineColors(
     /** The best suggestion's box, and its text. */
     val tonal: Int,
     val tonalText: Int,
-) {
     /** The enter key and its icon: lit on a light theme, quieter on a dark one. */
-    val enter = if (isDark) keyAlt else accent
-    val enterText = if (isDark) accent else accentText
-
+    val enter: Int = if (isDark) keyAlt else accent,
+    val enterText: Int = if (isDark) accent else accentText,
+) {
     /**
      * The full and symbol keyboards' row bands, alternating: just off the
      * background, a step and two steps toward the text.
@@ -67,6 +66,29 @@ internal class KeylineColors(
 
     /** The key popup: a lighter key color. */
     val preview = blend(key, text, 0.14f)
+
+    /** These colors, [t] of the way to [to]. */
+    fun toward(to: KeylineColors, t: Float): KeylineColors {
+        if (t >= 1f) return to
+        fun mix(color: (KeylineColors) -> Int) = blend(color(this), color(to), t)
+        return KeylineColors(
+            isDark = to.isDark,
+            background = mix { it.background },
+            strip = mix { it.strip },
+            bar = mix { it.bar },
+            key = mix { it.key },
+            keyAlt = mix { it.keyAlt },
+            text = mix { it.text },
+            textDim = mix { it.textDim },
+            letters = mix { it.letters },
+            accent = mix { it.accent },
+            accentText = mix { it.accentText },
+            tonal = mix { it.tonal },
+            tonalText = mix { it.tonalText },
+            enter = mix { it.enter },
+            enterText = mix { it.enterText },
+        )
+    }
 
     companion object {
         private const val WHITE = 0xFFFFFFFF.toInt()

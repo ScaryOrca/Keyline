@@ -6,10 +6,10 @@ import android.view.View
 import com.keyline.engine.Layout
 
 /** The one line of letters. */
-internal class Strip(private val view: View, look: Look, private val lean: Lean) {
+internal class Strip(private val view: View, private val look: Look, private val lean: Lean) {
     private val pen = look.pen
     private val paint = pen.paint
-    private val colors = look.colors
+    private val colors get() = look.colors
 
     /** Where it is; empty when another keyboard is showing. */
     val area = RectF()

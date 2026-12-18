@@ -15,7 +15,7 @@ internal class ClipPanel(private val view: View, private val look: Look) {
     private val pen = look.pen
     private val paint = pen.paint
     private val stroke = pen.stroke
-    private val colors = look.colors
+    private val colors get() = look.colors
 
     /** The bar over the symbols; the panel's own title, and its list. */
     val barArea = RectF()
