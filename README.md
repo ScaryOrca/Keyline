@@ -7,6 +7,12 @@
 <p align="center">A one-line keyboard for Android.</p>
 
 <p align="center">
+  <a href="https://github.com/ScaryOrca/Keyline/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ScaryOrca/Keyline/build.yml?branch=main&amp;label=build%20and%20tests" alt="Build and tests"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-blue" alt="Android 8.0 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ScaryOrca/Keyline?label=licence&amp;color=blue" alt="MIT licence"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/strip.png" width="588" alt="The Keyline strip: a suggestion bar with weather boxed, above all 26 letters on one line with seven tap marks below them">
 </p>
 
@@ -79,10 +85,8 @@ noise of 0.4 of a key (one standard deviation).
 | Path | Contents |
 |---|---|
 | `app/src/main/kotlin/com/keyline/engine` | Decoder, language model and touch model, with no Android code |
-| `app/src/main/*/com/keyline/ime` | The keyboard and the settings screen |
+| `app/src/main/kotlin/com/keyline/ime` | The keyboard and the settings screen |
 | `tools` | The simulator, and the scripts that build the word lists and emoji data |
-
-The app is written in Kotlin. The tests and the typing simulator are still in Java.
 
 ## Licence
 
