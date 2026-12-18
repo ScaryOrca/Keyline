@@ -54,7 +54,7 @@ typo added to each word:
 
 | Typo | Fixed |
 |---|---|
-| Neighbouring key | 92% |
+| Neighboring key | 92% |
 | Two letters swapped | 92% |
 | Extra letter | 95% |
 | Doubled or undoubled letter | 94% |

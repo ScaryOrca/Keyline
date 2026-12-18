@@ -10,7 +10,7 @@
   <a href="https://github.com/ScaryOrca/Keyline/releases/latest"><img src="https://img.shields.io/github/v/release/ScaryOrca/Keyline?label=release&amp;color=blue" alt="Latest release"></a>
   <a href="https://github.com/ScaryOrca/Keyline/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ScaryOrca/Keyline/build.yml?branch=main&amp;label=build%20and%20tests" alt="Build and tests"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-blue" alt="Android 8.0 or newer">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ScaryOrca/Keyline?label=licence&amp;color=blue" alt="MIT licence"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ScaryOrca/Keyline?label=license&amp;color=blue" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -102,12 +102,12 @@ noise of 0.4 of a key (one standard deviation).
 
 [Releasing](docs/releasing.md) covers the signing key and making a release.
 
-## Licence
+## License
 
-The code is under the [MIT licence](LICENSE). The bundled data and font keep their
-own licences:
+The code is under the [MIT license](LICENSE). The bundled data and font keep their
+own licenses:
 
-| What | Source | Licence |
+| What | Source | License |
 |---|---|---|
 | Word list (`words.txt`) | [FrequencyWords](https://github.com/hermitdave/FrequencyWords), from OpenSubtitles 2018; changed as described in [How Keyline works](docs/how-it-works.md#dictionary) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Word pairs (`bigrams.txt`) and capitals | [Tatoeba](https://tatoeba.org) | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |

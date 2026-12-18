@@ -10,13 +10,13 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
 ```
 
 - **Touch model** (`engine/TouchModel.kt`): `P(x | letter)` is a Gaussian
-  centred on the letter's position plus a learned per-letter bias, with a
+  centered on the letter's position plus a learned per-letter bias, with a
   learned shared spread, mixed with a 2% uniform floor so one stray tap can't
   veto a word. The order comes from projecting a staggered QWERTY onto one axis
   (`engine/Layout.kt`); the letters are then spaced evenly in that order, as
-  Minuum did, so neighbours are 10/26 of a key apart and ambiguity is expected.
+  Minuum did, so neighbors are 10/26 of a key apart and ambiguity is expected.
   (Even spacing typed 1 to 2 points better in simulation than the raw stagger,
-  whose quarter-key gaps put some neighbours very close.)
+  whose quarter-key gaps put some neighbors very close.)
 - **Language model** (`engine/LanguageModel.kt`): a 45k-word unigram prior
   from a subtitle frequency list, mixed with the user's own word counts. On top
   of it, word pairs from a sentence corpus (the 160 commonest followers of about
@@ -39,7 +39,7 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   spaces, and splits 1 in 2,000 ordinary words wrongly.
 - **Learning**: every accepted word updates word and bigram counts and, tap by
   tap, the touch model's bias and spread. So the keyboard adapts to how you aim.
-  Password fields and fields that ask for no personalised learning (incognito
+  Password fields and fields that ask for no personalized learning (incognito
   tabs in Chrome, Firefox and most other browsers set this) keep nothing at
   all: no word or pair counts, no touch model changes, no taps kept in memory
   for reopening words, and no recent emoji or skin tone saved. Suggestions there
@@ -55,7 +55,7 @@ without the apostrophe. It also leaves out 21 common misspellings the subtitles
 carry ("untill", "realy", "wich"), so autocorrect fixes them.
 
 That list is lower-case, so `tools/build_capitals.py` then gives proper nouns
-their capitals from the Tatoeba sentences: a word written one capitalised way
+their capitals from the Tatoeba sentences: a word written one capitalized way
 (London, Monday, English, TV) at least 90% of the time away from a sentence
 start becomes that form, 2,194 words in all. Words that are often common nouns
 (may, will, bill, polish, turkey) stay lower-case. Rebuild `bigrams.txt` after
@@ -63,9 +63,9 @@ it, since that takes the dictionary's spelling. Typing a known word in another
 case still counts as the same word.
 
 The keyboard also learns capitals from you: a word of your own (or a rare one,
-past about the 10,000 commonest) that you capitalise with shift away from a
+past about the 10,000 commonest) that you capitalize with shift away from a
 sentence start is suggested with its capital from then on. Common words keep
-their form, so writing "Will" as a name once doesn't capitalise "will".
+their form, so writing "Will" as a name once doesn't capitalize "will".
 
 ## Word pairs
 
