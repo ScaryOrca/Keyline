@@ -48,7 +48,10 @@ boxes that word, and space or punctuation types it. What you typed is the next
 suggestion, to keep it. Backspace straight after a correction takes it back, and
 space then keeps your spelling and learns it.
 
-Real words and single letters are left alone. Addresses, email, passwords and
+It also gives names their capitals: "github" becomes GitHub, "london" London and
+"i" I. Names that are everyday words too, like Brave, stay as typed.
+
+Other real words and single letters are left alone. Addresses, email, passwords and
 other fields that don't suit it are never corrected. On held-out sentences with a
 typo added to each word:
 

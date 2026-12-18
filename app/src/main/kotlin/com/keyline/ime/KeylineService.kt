@@ -809,28 +809,36 @@ class KeylineService :
             return listOf(Slot(letters.joinToString("")))
         }
         val result = decoder.decode(taps, prevWord, 6, 4)
-        // Autocorrect: the full keyboard's letters, not a word, likely meant as one.
-        val fix = if (autocorrect && resumedWord == null && !keepTyped && taps.all { it.near }) {
-            Decoder.autocorrection(result)
-        } else {
-            null
-        }
+        // Autocorrect: the full keyboard's letters, not a word, likely meant as one, or
+        // a word with capitals of its own ("github", "london").
+        val correctable = autocorrect && resumedWord == null && taps.all { it.near }
+        val spelled = if (correctable) ownSpelling(decoder.languageModel, result.literal) else null
+        val fix = if (correctable && !keepTyped) Decoder.autocorrection(result)?.word ?: spelled else null
         // Letters all picked exactly (the full keyboard, the magnifier) stay as
         // typed; the bar still offers completions and fixes.
-        val first = resumedWord ?: fix?.word
+        val first = resumedWord ?: fix
             ?: result.literal.takeIf { it.isNotEmpty() && taps.all { tap -> tap.isExact } }
         val words = suggestionsFor(result, first)
         val emoji = if (field.exact) emptyList() else emojiFor(words[0])
-        if (fix != null) typed = result.literal
+        // At a sentence start "london" is already London: nothing to take back.
+        if (fix != null && applyCase(fix, wordShift) != applyCase(result.literal, wordShift)) typed = result.literal
         return buildList {
             add(Slot(words[0]))
             // The letters as typed right after an autocorrection of them, so a tap keeps them.
-            if (fix != null) add(Slot(result.literal))
+            typed?.let { add(Slot(it)) }
+            // Capitals taken back by backspace: still offered.
+            if (keepTyped && spelled != null) add(Slot(spelled))
             // The first emoji near the front, to show without scrolling, the others at the end.
             emoji.take(1).mapTo(this) { Slot(it, isEmoji = true) }
             words.drop(1).filter { it != typed }.mapTo(this) { Slot(it) }
             emoji.drop(1).mapTo(this) { Slot(it, isEmoji = true) }
         }
+    }
+
+    /** The dictionary's spelling of [word], if it knows the word with other capitals. */
+    private fun ownSpelling(words: LanguageModel, word: String): String? {
+        val i = words.find(word)
+        return if (i < 0 || words.isBlocked(i)) null else words.word(i).takeIf { it != word }
     }
 
     /** Emoji for a word, in the user's chosen skin tone. */
@@ -1032,6 +1040,8 @@ class KeylineService :
 
         fun applyCase(word: String, shift: Int): String = when (shift) {
             KeylineView.SHIFT_LOCK -> word.uppercase(Locale.getDefault())
+            // "iPhone" starts a sentence as it is.
+            KeylineView.SHIFT_ONCE if word.drop(1).any { it.isUpperCase() } -> word
             KeylineView.SHIFT_ONCE -> word.take(1).uppercase(Locale.getDefault()) + word.drop(1)
             else -> word
         }

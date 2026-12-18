@@ -110,6 +110,7 @@ own licenses:
 | What | Source | License |
 |---|---|---|
 | Word list (`words.txt`) | [FrequencyWords](https://github.com/hermitdave/FrequencyWords), from OpenSubtitles 2018; changed as described in [How Keyline works](docs/how-it-works.md#dictionary) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| How common names are (in `words.txt`) | [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer; the names themselves are from [Wikidata](https://www.wikidata.org) (CC0) and added by hand | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Word pairs (`bigrams.txt`) and capitals | [Tatoeba](https://tatoeba.org) | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Emoji lists, names and keywords (`emoji*.txt`) | [Unicode](https://unicode.org/Public/emoji/latest/) and [CLDR](https://github.com/unicode-org/cldr-json) | [Unicode License v3](https://www.unicode.org/license.txt) |
 | Host Grotesk | [The Host Grotesk Project Authors](https://github.com/Element-Type/HostGrotesk) | [SIL OFL 1.1](app/src/main/assets/fonts/HostGrotesk-OFL.txt) |

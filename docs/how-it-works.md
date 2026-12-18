@@ -62,6 +62,17 @@ start becomes that form, 2,194 words in all. Words that are often common nouns
 it, since that takes the dictionary's spelling. Typing a known word in another
 case still counts as the same word.
 
+Companies, apps, websites and brands come from `tools/names.txt`, about 790
+names spelled as they spell themselves (GitHub, iPhone, McDonald's). It was
+drafted from [Wikidata](https://www.wikidata.org) and reviewed by hand: names
+that are also everyday words (Brave, Signal, Slack) are left out, as are ones a
+typo away from an everyday word (Naver, Olay). `tools/build_names.py` puts them in
+the dictionary after the capitals, as common as they are in
+[wordfreq](https://github.com/rspeer/wordfreq), which is newer than the
+subtitles. To add a name, put it in the list and run that script. The names don't
+change how well other words are typed: on held-out sentences the strip's first
+choice is right 90.7% of the time with or without them.
+
 The keyboard also learns capitals from you: a word of your own (or a rare one,
 past about the 10,000 commonest) that you capitalize with shift away from a
 sentence start is suggested with its capital from then on. Common words keep

@@ -199,6 +199,15 @@ class DecoderTest {
     }
 
     @Test
+    fun brandsAreSpelledTheirWay() {
+        for (name in listOf("Google", "GitHub", "ChatGPT", "DuckDuckGo", "iPhone", "McDonald's")) {
+            assertEquals(name, best(taps(name)))
+        }
+        // Everyday words that are also brands stay as they are.
+        for (w in listOf("brave", "signal", "target", "slack", "apple")) assertEquals(w, best(taps(w)))
+    }
+
+    @Test
     fun namesTheUserCapitalizesKeepTheirCapitals() {
         lm.learn("keyline", null)
         assertTrue(lm.setForm("Keyline"))
