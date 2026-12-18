@@ -7,6 +7,7 @@
 <p align="center">A one-line keyboard for Android.</p>
 
 <p align="center">
+  <a href="https://github.com/ScaryOrca/Keyline/releases/latest"><img src="https://img.shields.io/github/v/release/ScaryOrca/Keyline?label=release&amp;color=blue" alt="Latest release"></a>
   <a href="https://github.com/ScaryOrca/Keyline/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/ScaryOrca/Keyline/build.yml?branch=main&amp;label=build%20and%20tests" alt="Build and tests"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-blue" alt="Android 8.0 or newer">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/ScaryOrca/Keyline?label=licence&amp;color=blue" alt="MIT licence"></a>
@@ -42,19 +43,29 @@ Suggestions are in English only for now.
 
 ## Installing
 
-Keyline needs Android 8.0 or newer. There are no releases yet, so it has to be
-built from source. You need JDK 17 or newer and the Android SDK (platform 36).
+Keyline needs Android 8.0 or newer. Download the APK from the
+[latest release](https://github.com/ScaryOrca/Keyline/releases/latest) and open it
+on your phone, or add Keyline to [Obtainium](https://obtainium.imranr.dev), which
+also installs updates:
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/ScaryOrca/Keyline"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" height="54" alt="Get it on Obtainium"></a>
+
+Then open Keyline from the launcher and follow its two steps.
+
+### Building from source
+
+You need JDK 17 or newer and the Android SDK (platform 36).
 
 ```sh
-git clone git@github.com:ScaryOrca/Keyline.git
+git clone https://github.com/ScaryOrca/Keyline.git
 cd Keyline
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Then open Keyline from the launcher and follow its two steps. Opening the folder
-in Android Studio works too.
+Opening the folder in Android Studio works too. A debug build and a release can't
+replace each other: export first, uninstall one, then install the other and import.
 
 ## How it works
 
