@@ -36,6 +36,9 @@ class Decoder(
     /** Log cost of a missed space; negative infinity turns splitting off. */
     var splitPenalty = DEFAULT_SPLIT_PENALTY
 
+    /** Which words follow the one before; all false between calls. */
+    private var isSeen = BooleanArray(0)
+
     class Tap private constructor(
         val x: Float,
         /** Letter index the user picked exactly, or -1 for an ordinary tap. */
@@ -142,24 +145,29 @@ class Decoder(
 
         val words = TopK(maxWords)
         val completions = TopK(if (n in MIN_TAPS_FOR_COMPLETION until MAX_TAPS) maxCompletions else 0)
+        val letters = lm.letters
+        val starts = lm.starts
+        // Asked of every word, where a look in the map would be slow.
+        if (isSeen.size < lm.size) isSeen = BooleanArray(lm.size * 5 / 4)
+        for (w in seen.keys) isSeen[w] = true
         for (w in 0 until lm.size) {
             if (lm.isBlocked(w)) continue
-            val key = lm.key(w)
-            val len = key.size
+            val from = starts[w]
+            val len = starts[w + 1] - from
             if (split && len < n && (len > 1 || isOneLetterWord(lm.word(w)))) {
                 // As the first word (in context), and as the second (with its own prior
                 // here, replaced by its prior after the first once the pairs are formed).
-                val firstPrior = seen[w] ?: (lm.logPrior(w) + unseen)
+                val firstPrior = if (isSeen[w]) seen.getValue(w) else lm.logPrior(w) + unseen
                 if (firsts[len].wouldAccept(firstPrior + upTo[len])) {
                     var s = firstPrior
-                    for (i in 0 until len) s += table[i][key[i].toInt()]
+                    for (i in 0 until len) s += table[i][letters[from + i].toInt()]
                     firsts[len].offer(w, s)
                 }
                 val k = n - len
                 val ownPrior = lm.logPrior(w).toDouble()
                 if (seconds[k].wouldAccept(ownPrior + upTo[n] - upTo[k])) {
                     var s = ownPrior
-                    for (i in 0 until len) s += table[k + i][key[i].toInt()]
+                    for (i in 0 until len) s += table[k + i][letters[from + i].toInt()]
                     seconds[k].offer(w, s)
                 }
             }
@@ -167,23 +175,24 @@ class Decoder(
             if ((len < n && !extraTap) || len > n + MAX_COMPLETION_EXTRA) continue
             val skipped = edits && len == n + 1
 
-            val prior = seen[w] ?: (lm.logPrior(w) + unseen)
+            val prior = if (isSeen[w]) seen.getValue(w) else lm.logPrior(w) + unseen
             if (extraTap) {
                 if (words.wouldAccept(prior + editCost + maxWithoutOne)) {
-                    words.offer(w, prior + editCost + withExtraTap(table, key, droppable))
+                    words.offer(w, prior + editCost + withExtraTap(table, letters, from, droppable))
                 }
                 continue
             }
             if (skipped && words.wouldAccept(prior + editCost + maxLikelihood)) {
-                words.offer(w, prior + editCost + withSkippedLetter(table, key, last = keys))
+                words.offer(w, prior + editCost + withSkippedLetter(table, letters, from, last = keys))
             }
             val target = if (len == n) words else completions
             if (target.capacity == 0 || !target.wouldAccept(prior + maxLikelihood)) continue
             var s = prior
-            for (i in 0 until n) s += table[i][key[i].toInt()]
-            if (keys && edits && len == n) s = max(s, prior + KEY_SWAP + withSwap(table, key))
+            for (i in 0 until n) s += table[i][letters[from + i].toInt()]
+            if (keys && edits && len == n) s = max(s, prior + KEY_SWAP + withSwap(table, letters, from))
             target.offer(w, s)
         }
+        for (w in seen.keys) isSeen[w] = false
 
         val wordList = words.toCandidates(lm, Kind.WORD)
         if (split) addSplits(wordList, firsts, seconds, maxWords)
@@ -351,32 +360,32 @@ class Decoder(
         private fun isOneLetterWord(w: String) = w == "a" || w == "I"
 
         /**
-         * The best score of [key] (one letter longer than the taps) with one of its
-         * letters not tapped (its last only if [last]): taps before it match the
-         * letters before it, and taps after it the letters after it.
+         * The best score of the word whose [letters] begin at [from] (one longer than
+         * the taps) with one of its letters not tapped (its last only if [last]): taps
+         * before it match the letters before it, and taps after it the letters after it.
          */
-        private fun withSkippedLetter(table: Array<FloatArray>, key: ByteArray, last: Boolean): Double {
+        private fun withSkippedLetter(table: Array<FloatArray>, letters: ByteArray, from: Int, last: Boolean): Double {
             val n = table.size
             val after = DoubleArray(n + 1) // after[j]: taps j.. matched to letters j+1..
-            for (i in n - 1 downTo 0) after[i] = after[i + 1] + table[i][key[i + 1].toInt()]
+            for (i in n - 1 downTo 0) after[i] = after[i + 1] + table[i][letters[from + i + 1].toInt()]
             var best = Double.NEGATIVE_INFINITY
             var before = 0.0
             for (j in 0 until n) { // letter j skipped
                 best = max(best, before + after[j])
-                before += table[j][key[j].toInt()]
+                before += table[j][letters[from + j].toInt()]
             }
             return if (last) max(best, before) else best
         }
 
-        /** The best score of [key] with two neighbouring taps the other way round. */
-        private fun withSwap(table: Array<FloatArray>, key: ByteArray): Double {
+        /** The best score of the word whose [letters] begin at [from], two neighbouring taps the other way round. */
+        private fun withSwap(table: Array<FloatArray>, letters: ByteArray, from: Int): Double {
             val n = table.size
             var all = 0.0
-            for (i in 0 until n) all += table[i][key[i].toInt()]
+            for (i in 0 until n) all += table[i][letters[from + i].toInt()]
             var best = Double.NEGATIVE_INFINITY
             for (i in 0 until n - 1) {
-                val a = key[i].toInt()
-                val b = key[i + 1].toInt()
+                val a = letters[from + i].toInt()
+                val b = letters[from + i + 1].toInt()
                 if (a == b) continue
                 best = max(best, all - table[i][a] - table[i + 1][b] + table[i][b] + table[i + 1][a])
             }
@@ -384,18 +393,18 @@ class Decoder(
         }
 
         /**
-         * The best score of [key] (one letter shorter than the taps) with one ordinary
-         * tap left out as a slip.
+         * The best score of the word whose [letters] begin at [from] (one shorter than
+         * the taps) with one ordinary tap left out as a slip.
          */
-        private fun withExtraTap(table: Array<FloatArray>, key: ByteArray, droppable: BooleanArray): Double {
+        private fun withExtraTap(table: Array<FloatArray>, letters: ByteArray, from: Int, droppable: BooleanArray): Double {
             val n = table.size
             val after = DoubleArray(n + 1) // after[j]: taps j.. matched to letters j-1..
-            for (i in n - 1 downTo 1) after[i] = after[i + 1] + table[i][key[i - 1].toInt()]
+            for (i in n - 1 downTo 1) after[i] = after[i + 1] + table[i][letters[from + i - 1].toInt()]
             var best = Double.NEGATIVE_INFINITY
             var before = 0.0
             for (j in 0 until n) { // tap j left out
                 if (droppable[j]) best = max(best, before + after[j + 1])
-                if (j < n - 1) before += table[j][key[j].toInt()]
+                if (j < n - 1) before += table[j][letters[from + j].toInt()]
             }
             return best
         }

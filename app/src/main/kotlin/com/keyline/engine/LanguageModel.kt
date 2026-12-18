@@ -29,12 +29,26 @@ import kotlin.math.max
  */
 class LanguageModel {
     private val words = ArrayList<String>()
-    private val keys = ArrayList<ByteArray>()
+
+
+    /**
+     * Every word's letters as indices 0-25, one word after another; punctuation
+     * such as apostrophes is skipped. Word i's are from `starts[i]` up to
+     * `starts[i + 1]`. Both are replaced as words are added: don't keep them.
+     */
+    internal var letters = ByteArray(0)
+        private set
+    internal var starts = IntArray(1)
+        private set
+
     private var baseP = DoubleArray(0)
     private var userCount = IntArray(0)
     private var blocked = BooleanArray(0)
     private var logP0 = FloatArray(0)
     private var userTotal = 0L
+
+    /** The words the user has written: the only ones whose prior changes as they write. */
+    private val written = HashSet<Int>()
 
     private val index = HashMap<String, Int>()
 
@@ -61,9 +75,6 @@ class LanguageModel {
         get() = words.size
 
     fun word(i: Int): String = words[i]
-
-    /** The word's letters as indices 0-25; punctuation such as apostrophes is skipped. */
-    fun key(i: Int): ByteArray = keys[i]
 
     /** Whether the user has forgotten this word: it is not to be suggested. */
     fun isBlocked(i: Int): Boolean = blocked[i]
@@ -232,7 +243,7 @@ class LanguageModel {
                 rows.remove()
             }
         }
-        recompute()
+        recomputeWritten()
         return true
     }
 
@@ -245,12 +256,13 @@ class LanguageModel {
         val w = canonical(word)
         if (keyOf(w) == null) return false
         val i = index[w] ?: add(w, 0.0)
+        written += i
         blocked[i] = false // written on purpose: no longer forgotten
         userCount[i]++
         userTotal++
         val p = find(prev)
         if (p >= 0 && (p in bigrams || bigrams.size < MAX_BIGRAM_CONTEXTS)) addPair(p, i, 1)
-        recompute()
+        recomputeWritten()
         return true
     }
 
@@ -269,7 +281,7 @@ class LanguageModel {
                 bigrams.remove(p)
             }
         }
-        recompute()
+        recomputeWritten()
     }
 
     private fun addPair(prev: Int, next: Int, n: Int) {
@@ -296,6 +308,7 @@ class LanguageModel {
         userCount.fill(0)
         blocked.fill(false)
         userTotal = 0
+        written.clear()
         bigrams.clear()
         bigramTotals.clear()
         recompute()
@@ -335,6 +348,7 @@ class LanguageModel {
                 if (n <= 0 || keyOf(p[1]) == null) return
                 val w = canonical(p[1])
                 val i = index[w] ?: add(w, 0.0)
+                written += i
                 userCount[i] += n
                 userTotal += n
             }
@@ -355,21 +369,33 @@ class LanguageModel {
             userCount = userCount.copyOf(capacity)
             blocked = blocked.copyOf(capacity)
             logP0 = logP0.copyOf(capacity)
+            starts = starts.copyOf(capacity + 1)
         }
         words += w
-        keys += requireNotNull(keyOf(w)) { "no letters in the word" }
+        val key = requireNotNull(keyOf(w)) { "no letters in the word" }
+        val from = starts[i]
+        if (from + key.size > letters.size) letters = letters.copyOf(max(8192, (from + key.size) * 2))
+        key.copyInto(letters, from)
+        starts[i + 1] = from + key.size
         baseP[i] = p
         index[w] = i
         lowerIndex.putIfAbsent(w.lowercase(), i)
         return i
     }
 
+    /** Works out the prior of every word. */
     private fun recompute() {
-        val userNorm = USER_WEIGHT / (userTotal + USER_PSEUDO_COUNT)
-        for (i in 0 until size) {
-            val p = (1 - USER_WEIGHT) * baseP[i] + userCount[i] * userNorm
-            logP0[i] = ln(max(p, MIN_P)).toFloat()
-        }
+        for (i in 0 until size) recompute(i)
+    }
+
+    /** Works out the prior of the words the user has written. */
+    private fun recomputeWritten() {
+        for (i in written) recompute(i)
+    }
+
+    private fun recompute(i: Int) {
+        val p = (1 - USER_WEIGHT) * baseP[i] + userCount[i] * (USER_WEIGHT / (userTotal + USER_PSEUDO_COUNT))
+        logP0[i] = ln(max(p, MIN_P)).toFloat()
     }
 
     companion object {

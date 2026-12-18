@@ -246,4 +246,18 @@ class DecoderTest {
     fun autocorrectKeepsWhatIsFarFromAnyWord() {
         assertEquals("zqxv", corrected("zqxv"))
     }
+
+    /** Learning works out only the priors that change; loading works out all of them. */
+    @Test
+    fun priorsAreTheSameLearnedOrLoaded() {
+        repeat(3) { lm.learn("hello", "the") }
+        lm.learn("zorblatt", "hello")
+        lm.learn("because", null)
+        lm.learn("people", null)
+        lm.unlearn("because", null)
+        lm.forget("people")
+        val loaded = savedAndLoaded()
+        assertEquals(loaded.size, lm.size)
+        for (i in 0 until lm.size) assertEquals(lm.word(i), loaded.logPrior(loaded.find(lm.word(i))), lm.logPrior(i), 0f)
+    }
 }
