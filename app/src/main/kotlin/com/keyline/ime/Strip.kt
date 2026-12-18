@@ -1,0 +1,78 @@
+package com.keyline.ime
+
+import android.graphics.Canvas
+import android.graphics.RectF
+import android.view.View
+import com.keyline.engine.Layout
+
+/** The one line of letters. */
+internal class Strip(private val view: View, look: Look, private val lean: Lean) {
+    private val pen = look.pen
+    private val paint = pen.paint
+    private val colors = look.colors
+
+    /** Where it is; empty when another keyboard is showing. */
+    val area = RectF()
+
+    /** Positions of the current word's taps, in key widths. */
+    var tapMarks: List<Float> = emptyList()
+
+    /**
+     * Room kept at each end, so the first and last letters aren't against the
+     * edge. Taps out there still count, as the nearest end.
+     */
+    private val margin = pen.dp(10)
+
+    /** Pixel x to key widths, and back. */
+    fun toKeys(px: Float): Float =
+        ((px - margin) / (view.width - 2 * margin) * Layout.WIDTH).coerceIn(0f, Layout.WIDTH)
+
+    private fun toPx(keys: Float): Float = margin + keys / Layout.WIDTH * (view.width - 2 * margin)
+
+    /** Draws it, letters in capitals if [upper], with the one under finger [tapping] lit. */
+    fun draw(c: Canvas, upper: Boolean, tapping: Pointer?) {
+        val s = area
+        paint.color = colors.strip
+        c.drawRect(s, paint)
+
+        // Small marks along the top, each above the letter whose magnifier slot holds it,
+        // to show where to hold for them. Only a guide: a tap there types a letter.
+        paint.textSize = pen.sp(11)
+        paint.color = blend(colors.strip, colors.textDim, 0.6f)
+        // As much room above them as the strip keeps at its sides.
+        val marksY = s.top + margin + pen.dp(4)
+        KeySets.MARKS.forEachIndexed { rank, mark ->
+            pen.centred(c, mark, toPx(Layout.x(Layout.atRank(rank))), marksY)
+        }
+
+        // One line of letters. Each keeps its QWERTY row as a small stagger, about a
+        // third of a letter, and a colour (light at the top, toward the accent at
+        // the bottom), to help find it without reading as three rows.
+        // Centred between the marks above and the tap dots below.
+        val middle = (marksY + pen.dp(5) + s.bottom - pen.dp(10.5f)) / 2f
+        val pressed = if (tapping == null) -1 else Layout.nearest(toKeys(tapping.downX))
+        val a = if (upper) 'A' else 'a'
+        paint.textSize = pen.sp(19)
+        for (letter in 0 until Layout.LETTERS) {
+            val row = Layout.row(letter)
+            if (letter == pressed) {
+                paint.color = colors.accent
+                paint.typeface = pen.medium
+            } else {
+                paint.color = colors.rows[row]
+            }
+            val x = toPx(Layout.x(letter))
+            val y = middle + (row - 1) * pen.dp(6.5f)
+            pen.centred(c, (a + letter).toString(), x + lean.at(x, y), y)
+            paint.typeface = pen.regular
+        }
+
+        // Where this word's taps landed, as dots along the bottom.
+        paint.color = colors.accent
+        tapMarks.forEachIndexed { i, x ->
+            paint.alpha = 90 + 165 * (i + 1) / tapMarks.size
+            c.drawCircle(toPx(x), s.bottom - pen.dp(7), pen.dp(3.5f), paint)
+        }
+        paint.alpha = 255
+    }
+}

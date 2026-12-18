@@ -37,20 +37,35 @@ internal enum class Style {
 
     /** A letter or symbol with no background, and a preview above it while pressed. */
     BARE,
+
+    /** The number pad's: big, with no background, and lit while pressed. */
+    DIGIT,
 }
 
-/** A key laid out on the keyboard: an action, or text to type. */
+/** A key laid out on the keyboard: an action, or a character to type. */
 internal class Key(
     val action: Action?,
+    /** What it types; for an action, its label, if it isn't an icon. */
     val text: String?,
     val style: Style,
     val rect: RectF,
     /** Drawn without a box, on the full keyboard's bands: just its icon, lit while pressed. */
     val flat: Boolean,
-)
+    /** How large [text] is, in sp. */
+    val textSize: Int,
+    /** The digit a top-row letter offers when held, or null. */
+    val digit: String?,
+) {
+    val isLetter = action == null && text?.length == 1 && text[0] in 'a'..'z'
+
+    /** Its text as it looks with letters in capitals, or not. */
+    fun shown(upper: Boolean): String = if (isLetter && upper) text.orEmpty().uppercase() else text.orEmpty()
+}
 
 /** Where on the keyboard a finger went down. */
-internal enum class Region { SUGGESTIONS, STRIP, KEY, EMOJI_TABS, EMOJI_GRID, SEARCH_BAR, SEARCH_RESULTS, CLIP_BAR, NONE }
+internal enum class Region {
+    SUGGESTIONS, STRIP, KEY, EMOJI_TABS, EMOJI_GRID, SEARCH_BAR, SEARCH_RESULTS, CLIP_BAR, CLIP_TITLE, CLIP_LIST, NONE,
+}
 
 /** One finger on the keyboard, in keyboard coordinates. */
 internal class Pointer(

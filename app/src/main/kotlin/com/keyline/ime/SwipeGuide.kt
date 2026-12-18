@@ -20,16 +20,16 @@ import kotlin.math.sqrt
  * quick swipes left and right for delete and space don't bring it up. The
  * circles open outward as it fades in, then it stays until the finger lifts.
  */
-internal class SwipeGuide(
-    private val pen: Pen,
-    private val icons: KeyIcons,
-    private val colors: KeylineColors,
-    private val touchSlop: Int,
-    /** How far a finger goes for a swipe. */
-    private val swipe: Float,
+internal class SwipeGuide(look: Look) {
+    private val pen = look.pen
+    private val icons = look.icons
+    private val colors = look.colors
+    private val touchSlop = look.sizes.touchSlop
+    private val swipe = look.sizes.swipe
+
     /** The see-through room above the keyboard that the circles may reach into. */
-    private val band: Int,
-) {
+    private val band = look.sizes.band
+
     /** The swipes, in the order they're drawn, and which way each goes. */
     private enum class Way(val x: Float, val y: Float) {
         LEFT(-1f, 0f), RIGHT(1f, 0f), UP(0f, -1f), ENTER(DIAGONAL, -DIAGONAL)
