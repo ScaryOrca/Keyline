@@ -1,0 +1,418 @@
+package com.keyline.engine
+
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.Reader
+import java.io.Writer
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+
+/**
+ * P(word | previous word).
+ *
+ * A base unigram distribution from a frequency list is mixed with the user's
+ * own word counts. Word pairs from a sentence corpus, then the user's own word
+ * pairs, sit on top of that, each Dirichlet-smoothed toward the level below:
+ *
+ * ```
+ *   P0(w)       = (1 - u) * Pbase(w) + u * c_user(w) / (N_user + k)
+ *   P1(w | prev) = (b(prev, w) + (muB + r(prev)) * P0(w)) / (b(prev) + muB)
+ *   P(w | prev)  = (c(prev, w) + mu * P1(w | prev)) / (c(prev) + mu)
+ * ```
+ *
+ * where r(prev) is the part of prev's count in followers too rare to be listed.
+ * With no pairs for `prev` at a level, that level passes the one below through
+ * unchanged. See [Context] for using it.
+ *
+ * A word the user has forgotten ([forget]) is blocked: never suggested,
+ * dictionary word or not, until the user writes it again.
+ */
+class LanguageModel {
+    private val words = ArrayList<String>()
+    private val keys = ArrayList<ByteArray>()
+    private var baseP = DoubleArray(0)
+    private var userCount = IntArray(0)
+    private var blocked = BooleanArray(0)
+    private var logP0 = FloatArray(0)
+    private var userTotal = 0L
+
+    private val index = HashMap<String, Int>()
+
+    /** Every word by its lower-case form, so "london" finds "London". */
+    private val lowerIndex = HashMap<String, Int>()
+
+    /** Words whose capitals the user changed ([setForm]), with their old form. */
+    private val formerForm = HashMap<Int, String>()
+
+    /** The user's word pairs: for a word, how often each word followed it, and the total. */
+    private val bigrams = HashMap<Int, HashMap<Int, Int>>()
+    private val bigramTotals = HashMap<Int, Int>()
+
+    /** Corpus word pairs, by first word. */
+    private val basePairs = HashMap<Int, Followers>()
+
+    /** The words that most often follow a word in the corpus, their counts, and the word's total. */
+    private class Followers(val next: IntArray, val count: IntArray, val total: Int)
+
+    /** For tuning: smoothing of corpus pairs toward P0; 0 or less ignores them. */
+    var baseBigramMu = DEFAULT_BASE_BIGRAM_MU
+
+    @get:JvmName("size")
+    val size: Int
+        get() = words.size
+
+    fun word(i: Int): String = words[i]
+
+    /** The word's letters as indices 0-25; punctuation such as apostrophes is skipped. */
+    fun key(i: Int): ByteArray = keys[i]
+
+    /** Whether the user has forgotten this word: it is not to be suggested. */
+    fun isBlocked(i: Int): Boolean = blocked[i]
+
+    /** log P0(w): the context-free prior. */
+    fun logPrior(i: Int): Float = logP0[i]
+
+    /** Loads "word TAB count" lines, replacing nothing already loaded. */
+    @Throws(IOException::class)
+    fun loadBase(input: Reader) {
+        val counts = LinkedHashMap<String, Long>()
+        BufferedReader(input).forEachLine { line ->
+            val tab = line.indexOf('\t')
+            if (tab <= 0) return@forEachLine
+            val w = line.substring(0, tab)
+            val c = line.substring(tab + 1).trim().toLongOrNull() ?: return@forEachLine
+            if (c <= 0 || keyOf(w) == null) return@forEachLine
+            counts[w] = (counts[w] ?: 0) + c
+        }
+        if (counts.isEmpty()) return
+        val total = counts.values.sum().toDouble()
+        for ((w, c) in counts) {
+            val p = c / total
+            val existing = index[w]
+            if (existing != null) baseP[existing] = p else add(w, p)
+        }
+        recompute()
+    }
+
+    /**
+     * Loads corpus word pairs: "prev TAB total TAB next TAB count ..." lines (from
+     * tools/build_bigrams.py). Words not in the vocabulary are skipped; call after
+     * [loadBase].
+     */
+    @Throws(IOException::class)
+    fun loadBigrams(input: Reader) {
+        BufferedReader(input).forEachLine { line ->
+            val p = line.split('\t')
+            if (p.size < 4) return@forEachLine
+            val prev = find(p[0])
+            val total = p[1].toIntOrNull() ?: return@forEachLine
+            if (prev < 0 || total <= 0) return@forEachLine
+            val next = IntArray((p.size - 2) / 2)
+            val count = IntArray(next.size)
+            var n = 0
+            for (i in 2 until p.size - 1 step 2) {
+                val w = find(p[i])
+                if (w < 0) continue
+                count[n] = p[i + 1].toIntOrNull() ?: continue
+                next[n++] = w
+            }
+            if (n > 0) basePairs[prev] = Followers(next.copyOf(n), count.copyOf(n), total)
+        }
+    }
+
+    /**
+     * log P(w | prev) for every word, cheaply: words seen after `prev` (in the
+     * corpus or by the user) have their own value; every other word is its
+     * context-free prior shifted by [rest].
+     */
+    class Context internal constructor(
+        /** log P(w | prev) for words seen after prev. */
+        val seen: Map<Int, Double>,
+        /** log P(w | prev) - log P0(w), for words never seen after prev. */
+        val rest: Double,
+    )
+
+    /** The distribution of the word after [prev] (null or unknown: no context). */
+    fun context(prev: String?): Context {
+        val p = find(prev)
+        if (p < 0) return NO_CONTEXT
+        val base = if (baseBigramMu > 0) basePairs[p] else null
+        val user = bigrams[p]
+        if (base == null && user == null) return NO_CONTEXT
+
+        // Level 1: corpus pairs over P0.
+        val p1 = HashMap<Int, Double>()
+        var rest1 = 1.0
+        if (base != null) {
+            val denom = base.total + baseBigramMu
+            // Only the commonest followers are listed; the count left over is spread
+            // over all words like P0, as the smoothing is.
+            val listed = base.count.sumOf { it.toDouble() }
+            rest1 = (baseBigramMu + max(0.0, base.total - listed)) / denom
+            for ((i, w) in base.next.withIndex()) {
+                p1[w] = base.count[i] / denom + rest1 * exp(logP0[w].toDouble())
+            }
+        }
+
+        // Level 2: the user's pairs over level 1.
+        val seen = HashMap<Int, Double>()
+        if (user == null) {
+            for ((w, q) in p1) seen[w] = ln(q)
+            return Context(seen, ln(rest1))
+        }
+        val denom = bigramTotals.getValue(p) + BIGRAM_MU
+        for ((w, q) in p1) seen[w] = ln(((user[w] ?: 0) + BIGRAM_MU * q) / denom)
+        for ((w, c) in user) {
+            if (w in seen) continue
+            val below = rest1 * exp(logP0[w].toDouble())
+            seen[w] = ln((c + BIGRAM_MU * below) / denom)
+        }
+        return Context(seen, ln(rest1 * BIGRAM_MU / denom))
+    }
+
+    /**
+     * The words most likely to follow [prev], best first, at most [k]: only words
+     * actually seen after it, never forgotten ones.
+     */
+    fun predict(prev: String?, k: Int): List<String> =
+        context(prev).seen.entries
+            .sortedByDescending { it.value }
+            .asSequence()
+            .filterNot { blocked[it.key] }
+            .take(k)
+            .map { words[it.key] }
+            .toMutableList()
+
+    /** Index of a word, as written or else in any case ("london" for London); -1 if unknown. */
+    fun find(w: String?): Int {
+        if (w.isNullOrEmpty()) return -1
+        return index[w] ?: lowerIndex[w.lowercase()] ?: -1
+    }
+
+    operator fun contains(w: String): Boolean = w in index
+
+    /** How many times the user has written any word after the word [prev]. */
+    fun followerTotal(prev: Int): Int = bigramTotals[prev] ?: 0
+
+    /**
+     * Gives a word new capitals ("keyline" to "Keyline"), because the user wrote
+     * it so mid-sentence. Only for words of their own, or rare ones: a common
+     * word keeps its form. Returns whether it changed.
+     */
+    fun setForm(form: String): Boolean {
+        val i = find(form)
+        if (i < 0 || words[i] == form || baseP[i] >= MAX_P_FOR_NEW_FORM) return false
+        formerForm.putIfAbsent(i, words[i])
+        rename(i, form)
+        return true
+    }
+
+    private fun rename(i: Int, form: String) {
+        index.remove(words[i])
+        words[i] = form
+        index[form] = i
+    }
+
+    /**
+     * Forgets a word: drops everything learned about it (its count, and the word
+     * pairs it is in) and blocks it, so it is no longer suggested. Writing it
+     * again ([learn]) unblocks it. Returns false if the word is unknown.
+     */
+    fun forget(word: String): Boolean {
+        val i = find(canonical(word))
+        if (i < 0) return false
+        userTotal -= userCount[i]
+        userCount[i] = 0
+        blocked[i] = true
+        bigrams.remove(i)
+        bigramTotals.remove(i)
+        val rows = bigrams.entries.iterator()
+        while (rows.hasNext()) {
+            val (prev, row) = rows.next()
+            val c = row.remove(i) ?: continue
+            if (bigramTotals.addTo(prev, -c) <= 0 || row.isEmpty()) {
+                bigramTotals.remove(prev)
+                rows.remove()
+            }
+        }
+        recompute()
+        return true
+    }
+
+    /**
+     * Records that the user wrote [word] after [prev] (which may be null). Unknown
+     * words are added to the vocabulary. Returns false if the word has no letters
+     * and was ignored.
+     */
+    fun learn(word: String, prev: String?): Boolean {
+        val w = canonical(word)
+        if (keyOf(w) == null) return false
+        val i = index[w] ?: add(w, 0.0)
+        blocked[i] = false // written on purpose: no longer forgotten
+        userCount[i]++
+        userTotal++
+        val p = find(prev)
+        if (p >= 0 && (p in bigrams || bigrams.size < MAX_BIGRAM_CONTEXTS)) addPair(p, i, 1)
+        recompute()
+        return true
+    }
+
+    /** Takes back one [learn] call, for when the user undoes a commit. */
+    fun unlearn(word: String, prev: String?) {
+        val i = find(canonical(word))
+        if (i < 0 || userCount[i] == 0) return
+        userCount[i]--
+        userTotal--
+        val p = find(prev)
+        val row = bigrams[p]
+        if (row != null && i in row) {
+            if (row.addTo(i, -1) <= 0) row.remove(i)
+            if (bigramTotals.addTo(p, -1) <= 0) {
+                bigramTotals.remove(p)
+                bigrams.remove(p)
+            }
+        }
+        recompute()
+    }
+
+    private fun addPair(prev: Int, next: Int, n: Int) {
+        bigrams.getOrPut(prev) { HashMap() }.addTo(next, n)
+        bigramTotals.addTo(prev, n)
+    }
+
+    /**
+     * The form a word is stored in: as written if known, else the known word in
+     * any case ("london" is London), else lower-case if the word is only
+     * capitalized at the start (as a sentence start or shift would leave it),
+     * else as written.
+     */
+    fun canonical(w: String): String {
+        if (w in index) return w
+        val lower = w.lowercase()
+        lowerIndex[lower]?.let { return words[it] }
+        return if (w.length > 1 && w.substring(1) == w.substring(1).lowercase()) lower else w
+    }
+
+    fun clearUserData() {
+        for ((i, form) in formerForm) rename(i, form)
+        formerForm.clear()
+        userCount.fill(0)
+        blocked.fill(false)
+        userTotal = 0
+        bigrams.clear()
+        bigramTotals.clear()
+        recompute()
+    }
+
+    /**
+     * Writes the user's counts: "u TAB word TAB n" and "b TAB prev TAB word TAB n"
+     * lines, "x TAB word" for each forgotten word, and "c TAB Word" for each word
+     * the user gave capitals (after the counts, which may add the word).
+     */
+    @Throws(IOException::class)
+    fun writeUserData(out: Writer) {
+        for (i in 0 until size) {
+            if (userCount[i] > 0) out.write("u\t${words[i]}\t${userCount[i]}\n")
+            if (blocked[i]) out.write("x\t${words[i]}\n")
+        }
+        for (i in formerForm.keys) out.write("c\t${words[i]}\n")
+        for ((prev, row) in bigrams) {
+            for ((next, n) in row) out.write("b\t${words[prev]}\t${words[next]}\t$n\n")
+        }
+    }
+
+    /** Reads what [writeUserData] wrote, skipping damaged lines. */
+    @Throws(IOException::class)
+    fun readUserData(input: Reader) {
+        BufferedReader(input).forEachLine { readUserLine(it.split('\t')) }
+        recompute()
+    }
+
+    private fun readUserLine(p: List<String>) {
+        when {
+            p.size == 2 && p[0] == "x" -> {
+                val i = find(p[1])
+                if (i >= 0) blocked[i] = true
+            }
+            p.size == 2 && p[0] == "c" -> setForm(p[1])
+            p.size == 3 && p[0] == "u" -> {
+                val n = p[2].toIntOrNull() ?: return
+                if (n <= 0 || keyOf(p[1]) == null) return
+                val w = canonical(p[1])
+                val i = index[w] ?: add(w, 0.0)
+                userCount[i] += n
+                userTotal += n
+            }
+            p.size == 4 && p[0] == "b" -> {
+                val n = p[3].toIntOrNull() ?: return
+                val prev = find(p[1])
+                val next = find(p[2])
+                if (n > 0 && prev >= 0 && next >= 0) addPair(prev, next, n)
+            }
+        }
+    }
+
+    private fun add(w: String, p: Double): Int {
+        val i = size
+        if (i == baseP.size) {
+            val capacity = max(1024, i * 2)
+            baseP = baseP.copyOf(capacity)
+            userCount = userCount.copyOf(capacity)
+            blocked = blocked.copyOf(capacity)
+            logP0 = logP0.copyOf(capacity)
+        }
+        words += w
+        keys += requireNotNull(keyOf(w)) { "no letters in the word" }
+        baseP[i] = p
+        index[w] = i
+        lowerIndex.putIfAbsent(w.lowercase(), i)
+        return i
+    }
+
+    private fun recompute() {
+        val userNorm = USER_WEIGHT / (userTotal + USER_PSEUDO_COUNT)
+        for (i in 0 until size) {
+            val p = (1 - USER_WEIGHT) * baseP[i] + userCount[i] * userNorm
+            logP0[i] = ln(max(p, MIN_P)).toFloat()
+        }
+    }
+
+    companion object {
+        private const val USER_WEIGHT = 0.15
+        private const val USER_PSEUDO_COUNT = 200.0
+        private const val BIGRAM_MU = 3.0
+
+        /** Smoothing of the corpus word pairs toward P0; tuned on held-out sentences. */
+        private const val DEFAULT_BASE_BIGRAM_MU = 100.0
+        private const val MIN_P = 1e-12
+
+        /** Stop learning new bigram contexts beyond this, to bound memory and storage. */
+        private const val MAX_BIGRAM_CONTEXTS = 20000
+
+        /** A base word at least this common keeps its form: the user's capitals are for rarer words. */
+        private const val MAX_P_FOR_NEW_FORM = 3.4e-6 // about the 10,000th word
+
+        private val NO_CONTEXT = Context(emptyMap(), 0.0)
+
+        /** A word's letters as indices 0-25, or null if it has none or has non-ASCII letters. */
+        @JvmStatic
+        fun keyOf(w: String?): ByteArray? {
+            if (w == null) return null
+            val k = ByteArray(w.length)
+            var n = 0
+            for (c in w) {
+                val l = Layout.index(c)
+                if (l >= 0) k[n++] = l.toByte() else if (c.isLetter()) return null
+            }
+            return if (n == 0) null else k.copyOf(n)
+        }
+
+        /** Adds [n] to the count for [key], and returns the new count. */
+        private fun HashMap<Int, Int>.addTo(key: Int, n: Int): Int {
+            val sum = (this[key] ?: 0) + n
+            this[key] = sum
+            return sum
+        }
+    }
+}

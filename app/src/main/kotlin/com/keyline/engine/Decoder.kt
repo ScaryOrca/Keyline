@@ -1,0 +1,411 @@
+package com.keyline.engine
+
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Turns a sequence of imprecise taps into ranked words with Bayes' rule:
+ *
+ * ```
+ *   P(word | taps, prev)  ∝  P(word | prev) · Π_i P(x_i | word[i])
+ * ```
+ *
+ * Each tap is scored against every letter once, then every vocabulary word
+ * whose length matches is scored by summing its letters' log likelihoods.
+ * Longer words are scored the same way on their first letters, to offer
+ * completions. A letter picked exactly (from the magnifier) is treated as
+ * certain.
+ *
+ * Typing slips are forgiven once per word, at a cost ([editPenalty]): a word one
+ * letter longer than the taps, with one letter (not its last) never tapped, and a
+ * word one letter shorter, with one ordinary tap extra. Each is scored on its
+ * best alignment.
+ *
+ * A missed space is also forgiven ([splitPenalty]): for 4 or more taps, every
+ * split into two words is tried ("ofthe" as "of the"), the second word in the
+ * context of the first.
+ */
+class Decoder(
+    @get:JvmName("languageModel") val languageModel: LanguageModel,
+    @get:JvmName("touchModel") val touchModel: TouchModel,
+) {
+    /** Log cost of one skipped letter or extra tap; negative infinity turns slips off. */
+    var editPenalty = DEFAULT_EDIT_PENALTY
+
+    /** Log cost of a missed space; negative infinity turns splitting off. */
+    var splitPenalty = DEFAULT_SPLIT_PENALTY
+
+    class Tap private constructor(
+        @JvmField val x: Float,
+        /** Letter index the user picked exactly, or -1 for an ordinary tap. */
+        @JvmField val exact: Int,
+        /**
+         * A key pressed on the full keyboard: [exact] is the key, but the keys
+         * around it (on the QWERTY grid) are possible slips, and it may be an
+         * extra tap.
+         */
+        @JvmField val near: Boolean,
+    ) {
+        val isExact: Boolean
+            get() = exact >= 0
+
+        companion object {
+            /** A key pressed on the full keyboard, which may have been a neighbour. */
+            @JvmStatic
+            fun key(letter: Int) = Tap(Layout.x(letter), letter, near = true)
+
+            @JvmStatic
+            fun at(x: Float) = Tap(x, -1, near = false)
+
+            @JvmStatic
+            fun exactly(letter: Int) = Tap(Layout.x(letter), letter, near = false)
+        }
+    }
+
+    class Candidate internal constructor(
+        @JvmField val word: String,
+        @JvmField val score: Double,
+        @JvmField val kind: Int,
+    ) {
+        override fun toString(): String = word + String.format(Locale.ROOT, "(%.2f)", score)
+
+        companion object {
+            const val WORD = 0
+            const val COMPLETION = 1
+
+            /** The most likely letter for each tap, not in the vocabulary. */
+            const val LITERAL = 2
+
+            /** Two words, for taps that missed the space between them; the word has a space in it. */
+            const val SPLIT = 3
+        }
+    }
+
+    class Result internal constructor(
+        /** Whole-word interpretations of the taps, best first, the literal string among them. */
+        @JvmField val words: List<Candidate>,
+        /** Longer words that begin with an interpretation of the taps, best first. */
+        @JvmField val completions: List<Candidate>,
+        /** The most likely letter for each tap. */
+        @JvmField val literal: String,
+    ) {
+        fun best(): Candidate? = words.firstOrNull()
+
+        internal companion object {
+            val EMPTY = Result(emptyList(), emptyList(), "")
+        }
+    }
+
+    fun decode(taps: List<Tap>, prevWord: String?, maxWords: Int, maxCompletions: Int): Result {
+        val n = taps.size
+        if (n == 0) return Result.EMPTY
+        val lm = languageModel
+
+        val table = Array(n) { FloatArray(Layout.LETTERS) }
+        val literal = StringBuilder(n)
+        var literalScore = OOV_LOG_PRIOR
+        var lowestBest = Float.MAX_VALUE // the weakest tap's best letter, for the extra-tap bound
+        val droppable = BooleanArray(n)
+        val upTo = DoubleArray(n + 1) // the most likelihood taps 0..k-1 can give, for the split bounds
+        for (i in 0 until n) {
+            val t = taps[i]
+            val row = table[i]
+            when {
+                t.near -> NEAR[t.exact].copyInto(row)
+                t.isExact -> {
+                    row.fill(EXACT_MISS)
+                    row[t.exact] = 0f
+                }
+                else -> touchModel.logLikelihoods(t.x, row)
+            }
+            var best = 0
+            for (l in 1 until Layout.LETTERS) if (row[l] > row[best]) best = l
+            literal.append('a' + best)
+            literalScore += row[best]
+            upTo[i + 1] = upTo[i] + row[best]
+            droppable[i] = !t.isExact || t.near // a letter picked on purpose is never a slip
+            if (droppable[i]) lowestBest = min(lowestBest, row[best])
+        }
+        val edits = n >= MIN_TAPS_FOR_EDIT && editPenalty > Double.NEGATIVE_INFINITY
+        // All from the full keyboard's keys: swaps and a missed last letter too.
+        val keys = taps.all { it.near }
+        val editCost = if (keys) KEY_EDIT else editPenalty
+
+        // No word can score more likelihood than the best letter for every tap.
+        val maxLikelihood = literalScore - OOV_LOG_PRIOR
+        // Nor, with one tap left out, more than that less the weakest tap that can go.
+        val maxWithoutOne =
+            if (lowestBest == Float.MAX_VALUE) Double.NEGATIVE_INFINITY else maxLikelihood - lowestBest
+
+        val context = lm.context(prevWord)
+        val seen = context.seen
+        val unseen = context.rest
+
+        // Splits: firsts[k] are words for taps 0..k-1, seconds[k] words for taps k..n-1.
+        val split = n >= MIN_TAPS_FOR_SPLIT && splitPenalty > Double.NEGATIVE_INFINITY
+        val firsts = Array(if (split) n else 0) { TopK(SPLIT_FIRSTS) }
+        val seconds = Array(if (split) n else 0) { TopK(SPLIT_SECONDS) }
+
+        val words = TopK(maxWords)
+        val completions = TopK(if (n in MIN_TAPS_FOR_COMPLETION until MAX_TAPS) maxCompletions else 0)
+        for (w in 0 until lm.size) {
+            if (lm.isBlocked(w)) continue
+            val key = lm.key(w)
+            val len = key.size
+            if (split && len < n && (len > 1 || isOneLetterWord(lm.word(w)))) {
+                // As the first word (in context), and as the second (with its own prior
+                // here, replaced by its prior after the first once the pairs are formed).
+                val firstPrior = seen[w] ?: (lm.logPrior(w) + unseen)
+                if (firsts[len].wouldAccept(firstPrior + upTo[len])) {
+                    var s = firstPrior
+                    for (i in 0 until len) s += table[i][key[i].toInt()]
+                    firsts[len].offer(w, s)
+                }
+                val k = n - len
+                val ownPrior = lm.logPrior(w).toDouble()
+                if (seconds[k].wouldAccept(ownPrior + upTo[n] - upTo[k])) {
+                    var s = ownPrior
+                    for (i in 0 until len) s += table[k + i][key[i].toInt()]
+                    seconds[k].offer(w, s)
+                }
+            }
+            val extraTap = edits && len == n - 1
+            if ((len < n && !extraTap) || len > n + MAX_COMPLETION_EXTRA) continue
+            val skipped = edits && len == n + 1
+
+            val prior = seen[w] ?: (lm.logPrior(w) + unseen)
+            if (extraTap) {
+                if (words.wouldAccept(prior + editCost + maxWithoutOne)) {
+                    words.offer(w, prior + editCost + withExtraTap(table, key, droppable))
+                }
+                continue
+            }
+            if (skipped && words.wouldAccept(prior + editCost + maxLikelihood)) {
+                words.offer(w, prior + editCost + withSkippedLetter(table, key, last = keys))
+            }
+            val target = if (len == n) words else completions
+            if (target.capacity == 0 || !target.wouldAccept(prior + maxLikelihood)) continue
+            var s = prior
+            for (i in 0 until n) s += table[i][key[i].toInt()]
+            if (keys && edits && len == n) s = max(s, prior + KEY_SWAP + withSwap(table, key))
+            target.offer(w, s)
+        }
+
+        val wordList = words.toCandidates(lm, Candidate.WORD)
+        if (split) addSplits(wordList, firsts, seconds, maxWords)
+        addLiteral(wordList, literal.toString(), literalScore + unseen, maxWords)
+        return Result(wordList, completions.toCandidates(lm, Candidate.COMPLETION), literal.toString())
+    }
+
+    /** Always offers the literal string, in its place by score, unless it is a word already. */
+    private fun addLiteral(list: MutableList<Candidate>, literal: String, score: Double, max: Int) {
+        if (list.any { it.word.equals(literal, ignoreCase = true) }) return
+        val known = languageModel.find(literal)
+        if (known >= 0 && !languageModel.isBlocked(known)) return
+        val c = Candidate(literal, score, Candidate.LITERAL)
+        val at = placeFor(list, score)
+        if (at == list.size || list.size < max) {
+            list.add(at, c)
+        } else {
+            list[list.lastIndex] = c
+            list.sortByDescending { it.score }
+        }
+    }
+
+    /**
+     * Pairs each split's best first words with its best second words, scores the
+     * second in the context of the first, charges the missed space, and puts the
+     * best pairs into [list] where their scores place them.
+     */
+    private fun addSplits(list: MutableList<Candidate>, firsts: Array<TopK>, seconds: Array<TopK>, max: Int) {
+        val lm = languageModel
+        val pairs = ArrayList<Candidate>()
+        for (k in 1 until firsts.size) {
+            for (a in 0 until firsts[k].count) {
+                val first = lm.word(firsts[k].ids[a])
+                val after = lm.context(first)
+                for (b in 0 until seconds[k].count) {
+                    val w = seconds[k].ids[b]
+                    val prior = after.seen[w] ?: (lm.logPrior(w) + after.rest)
+                    val score = firsts[k].scores[a] + seconds[k].scores[b] - lm.logPrior(w) + prior + splitPenalty
+                    pairs += Candidate(first + " " + lm.word(w), score, Candidate.SPLIT)
+                }
+            }
+        }
+        pairs.sortByDescending { it.score }
+        for (c in pairs.take(2)) {
+            val at = placeFor(list, c.score)
+            if (at >= max) break
+            list.add(at, c)
+            if (list.size > max) list.removeAt(list.lastIndex)
+        }
+    }
+
+    /** A small best-k list of (word index, score), best first. */
+    private class TopK(val capacity: Int) {
+        val ids = IntArray(capacity)
+        val scores = DoubleArray(capacity)
+        var count = 0
+            private set
+
+        /** Whether a word whose score can be at most [bound] could still make the list. */
+        fun wouldAccept(bound: Double): Boolean = count < capacity || bound > scores[count - 1]
+
+        fun offer(id: Int, score: Double) {
+            if (count == capacity && score <= scores[count - 1]) return
+            var at = if (count == capacity) count - 1 else count++
+            while (at > 0 && scores[at - 1] < score) {
+                ids[at] = ids[at - 1]
+                scores[at] = scores[at - 1]
+                at--
+            }
+            ids[at] = id
+            scores[at] = score
+        }
+
+        fun toCandidates(lm: LanguageModel, kind: Int): MutableList<Candidate> =
+            MutableList(count) { Candidate(lm.word(ids[it]), scores[it], kind) }
+    }
+
+    companion object {
+        const val MAX_TAPS = 24
+
+        /** Log prior of a string that is not in the vocabulary. */
+        private const val OOV_LOG_PRIOR = -18.0
+
+        /** Log likelihood of an exact tap for any letter but the one picked. */
+        private const val EXACT_MISS = -40f
+
+        /** How many letters past the taps a completion may run. */
+        private const val MAX_COMPLETION_EXTRA = 8
+        private const val MIN_TAPS_FOR_COMPLETION = 2
+
+        /** Fewest taps before a slip (a skipped letter or an extra tap) is considered. */
+        private const val MIN_TAPS_FOR_EDIT = 3
+
+        /** Default log cost of a slip: rare, so it wins only on clearly better evidence. */
+        const val DEFAULT_EDIT_PENALTY = -6.0
+
+        /** Fewest taps for trying two words in one (a missed space). */
+        private const val MIN_TAPS_FOR_SPLIT = 4
+
+        /** Default log cost of a missed space. */
+        const val DEFAULT_SPLIT_PENALTY = -4.0
+
+        /** Candidates kept for each part of each split, before scoring the pairs. */
+        private const val SPLIT_FIRSTS = 2
+        private const val SPLIT_SECONDS = 3
+
+        /** Spread of a key press on the full keyboard, in keys. */
+        private const val KEY_SIGMA = 0.4f
+
+        /**
+         * Log costs, on the full keyboard, of a skipped letter or extra tap, and of two
+         * letters typed the other way round. Tuned on held-out sentences with typos made
+         * in each way: this balance fixes about 92% of neighbour slips and swaps, 95% of
+         * extra or doubled letters and 72% of skipped ones.
+         */
+        private const val KEY_EDIT = -4.5
+        private const val KEY_SWAP = -3.5
+
+        /**
+         * Log likelihood of pressing key `[i]` when meaning letter `[j]`, on the full
+         * keyboard's QWERTY grid: falling off with the square of the distance in keys,
+         * so a neighbour costs about 3 and two keys away about 12.
+         */
+        private val NEAR: Array<FloatArray> = run {
+            val kx = FloatArray(Layout.LETTERS)
+            val ky = FloatArray(Layout.LETTERS)
+            val rows = listOf("qwertyuiop" to 0f, "asdfghjkl" to 0.5f, "zxcvbnm" to 1.5f)
+            for ((r, row) in rows.withIndex()) {
+                val (letters, indent) = row
+                for ((i, c) in letters.withIndex()) {
+                    kx[c - 'a'] = indent + i
+                    ky[c - 'a'] = r.toFloat()
+                }
+            }
+            Array(Layout.LETTERS) { i ->
+                FloatArray(Layout.LETTERS) { j ->
+                    val dx = kx[i] - kx[j]
+                    val dy = ky[i] - ky[j]
+                    max(EXACT_MISS, -(dx * dx + dy * dy) / (2 * KEY_SIGMA * KEY_SIGMA))
+                }
+            }
+        }
+
+        /**
+         * What space should type instead of the letters pressed, for autocorrect on the
+         * full keyboard: the best whole word, if the letters aren't a word themselves
+         * and it's likelier than them as typed. Null to keep them.
+         */
+        @JvmStatic
+        fun autocorrection(r: Result): Candidate? {
+            // No literal candidate means the letters are a word: keep them.
+            val literal = r.words.firstOrNull { it.kind == Candidate.LITERAL } ?: return null
+            val word = r.words.firstOrNull { it.kind == Candidate.WORD || it.kind == Candidate.SPLIT } ?: return null
+            if (literal.word != r.literal) return null
+            if (r.literal.length < 2) return null // "u" or "x" is meant as typed
+            return word.takeIf { it.score > literal.score }
+        }
+
+        /** Where a candidate with [score] goes in a best-first list: after its equals. */
+        private fun placeFor(list: List<Candidate>, score: Double): Int {
+            val at = list.indexOfFirst { it.score < score }
+            return if (at < 0) list.size else at
+        }
+
+        /** Only "a" and "I" stand as one-letter words; the dictionary's other single letters don't. */
+        private fun isOneLetterWord(w: String) = w == "a" || w == "I"
+
+        /**
+         * The best score of [key] (one letter longer than the taps) with one of its
+         * letters not tapped (its last only if [last]): taps before it match the
+         * letters before it, and taps after it the letters after it.
+         */
+        private fun withSkippedLetter(table: Array<FloatArray>, key: ByteArray, last: Boolean): Double {
+            val n = table.size
+            val after = DoubleArray(n + 1) // after[j]: taps j.. matched to letters j+1..
+            for (i in n - 1 downTo 0) after[i] = after[i + 1] + table[i][key[i + 1].toInt()]
+            var best = Double.NEGATIVE_INFINITY
+            var before = 0.0
+            for (j in 0 until n) { // letter j skipped
+                best = max(best, before + after[j])
+                before += table[j][key[j].toInt()]
+            }
+            return if (last) max(best, before) else best
+        }
+
+        /** The best score of [key] with two neighbouring taps the other way round. */
+        private fun withSwap(table: Array<FloatArray>, key: ByteArray): Double {
+            val n = table.size
+            var all = 0.0
+            for (i in 0 until n) all += table[i][key[i].toInt()]
+            var best = Double.NEGATIVE_INFINITY
+            for (i in 0 until n - 1) {
+                val a = key[i].toInt()
+                val b = key[i + 1].toInt()
+                if (a == b) continue
+                best = max(best, all - table[i][a] - table[i + 1][b] + table[i][b] + table[i + 1][a])
+            }
+            return best
+        }
+
+        /**
+         * The best score of [key] (one letter shorter than the taps) with one ordinary
+         * tap left out as a slip.
+         */
+        private fun withExtraTap(table: Array<FloatArray>, key: ByteArray, droppable: BooleanArray): Double {
+            val n = table.size
+            val after = DoubleArray(n + 1) // after[j]: taps j.. matched to letters j-1..
+            for (i in n - 1 downTo 1) after[i] = after[i + 1] + table[i][key[i - 1].toInt()]
+            var best = Double.NEGATIVE_INFINITY
+            var before = 0.0
+            for (j in 0 until n) { // tap j left out
+                if (droppable[j]) best = max(best, before + after[j + 1])
+                if (j < n - 1) before += table[j][key[j].toInt()]
+            }
+            return best
+        }
+    }
+}

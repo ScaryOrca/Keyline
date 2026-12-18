@@ -17,13 +17,13 @@ import java.util.Random;
  * letter not tapped (never the last), half an extra tap near a letter. The
  * penalty is the decoder's cost of a slip; "off" disables slips in decoding.
  *
- * Usage: java -cp out Simulate words.txt [sigma] [trials] [biasShift] [adaptFirst] [slipRate] [penalty|off]
+ * Usage: ./gradlew -q simulate --args="words.txt [sigma] [trials] [biasShift] [adaptFirst] [slipRate] [penalty|off]"
  *
  * Sentence mode types held-out sentences word by word, with the true previous
  * word as context, and also scores next-word prediction (is the next word in
  * the top three?). Corpus pairs are loaded unless "none"; mu tunes them.
  *
- *        java -cp out Simulate words.txt --sentences held_out.txt bigrams.txt|none [mu] [sentences] [mergeRate] [splitPenalty|off]
+ *        ./gradlew -q simulate --args="words.txt --sentences held_out.txt bigrams.txt|none [mu] [sentences] [mergeRate] [splitPenalty|off]"
  *
  * With a merge rate, that share of words is typed together with the next one,
  * as if the space between them were missed; the target is then "first second".

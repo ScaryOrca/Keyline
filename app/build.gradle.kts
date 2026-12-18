@@ -26,6 +26,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The simulator is built with the unit tests, and never goes into the app.
+    sourceSets["test"].java.directories.add("../tools")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
@@ -33,4 +36,13 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+}
+
+// The simulated typist: ./gradlew -q simulate --args="app/src/main/assets/words.txt 0.4 3000"
+tasks.register<JavaExec>("simulate") {
+    val tests = tasks.named<Test>("testDebugUnitTest")
+    dependsOn("compileDebugUnitTestSources")
+    classpath = files(tests.map { it.classpath })
+    mainClass = "Simulate"
+    workingDir = rootDir
 }

@@ -19,21 +19,21 @@ Each tap is just a position `x` along the strip. For a word `w` and taps
 P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
 ```
 
-- **Touch model** (`engine/TouchModel.java`): `P(x | letter)` is a Gaussian
+- **Touch model** (`engine/TouchModel.kt`): `P(x | letter)` is a Gaussian
   centred on the letter's position plus a learned per-letter bias, with a
   learned shared spread, mixed with a 2% uniform floor so one stray tap can't
   veto a word. The order comes from projecting a staggered QWERTY onto one axis
-  (`engine/Layout.java`); the letters are then spaced evenly in that order, as
+  (`engine/Layout.kt`); the letters are then spaced evenly in that order, as
   Minuum did, so neighbours are 10/26 of a key apart and ambiguity is expected.
   (Even spacing typed 1 to 2 points better in simulation than the raw stagger,
   whose quarter-key gaps put some neighbours very close.)
-- **Language model** (`engine/LanguageModel.java`): a 45k-word unigram prior
+- **Language model** (`engine/LanguageModel.kt`): a 45k-word unigram prior
   from a subtitle frequency list, mixed with the user's own word counts. On top
   of it, word pairs from a sentence corpus (the 160 commonest followers of about
   10k words), then the user's own word pairs, each Dirichlet-smoothed toward the
   level below. On held-out sentences typed with simulated taps, the corpus pairs
   lift top-1 from 84.9% to 89.5%.
-- **Search** (`engine/Decoder.java`): each tap is scored against all 26 letters
+- **Search** (`engine/Decoder.kt`): each tap is scored against all 26 letters
   once, then every word of the right length is a sum of table lookups.
   Completions score longer words on their first `n` letters. An upper bound on
   likelihood prunes most words before scoring. The literal string (the best
@@ -183,12 +183,11 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Then open Keyline from the launcher and follow its two steps.
 
-The engine (`app/src/main/java/com/keyline/engine`) is plain Java with no
-Android dependency, so you can exercise it on any JVM:
+The engine (`app/src/main/kotlin/com/keyline/engine`) is plain Kotlin with no
+Android dependency, so a simulated typist can exercise it without a phone:
 
 ```sh
-javac -d /tmp/kl app/src/main/java/com/keyline/engine/*.java tools/Simulate.java
-java -cp /tmp/kl Simulate app/src/main/assets/words.txt 0.4 3000   # tap noise σ=0.4 keys
+./gradlew -q simulate --args="app/src/main/assets/words.txt 0.4 3000"   # tap noise σ=0.4 keys
 ```
 
 ## Emoji
@@ -228,7 +227,7 @@ can't be loaded the keyboard falls back to the system font.
 English sentences of [Tatoeba](https://tatoeba.org), licensed
 [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every 50th
 sentence is held out to test with
-(`java Simulate words.txt --sentences held_out.txt bigrams.txt`).
+(the simulator's `words.txt --sentences held_out.txt bigrams.txt`).
 
 ## Dictionary
 
