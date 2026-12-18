@@ -82,7 +82,7 @@ noise of 0.4 of a key (one standard deviation).
 | `app/src/main/*/com/keyline/ime` | The keyboard and the settings screen |
 | `tools` | The simulator, and the scripts that build the word lists and emoji data |
 
-The code is being moved from Java to Kotlin, so both are there at the moment.
+The app is written in Kotlin. The tests and the typing simulator are still in Java.
 
 ## Licence
 

@@ -52,9 +52,9 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         palette = if (isNight) SetupColors.DARK else SetupColors.LIGHT
-        regular = KeylineView.font(this, 400, "sans-serif")
-        semibold = KeylineView.font(this, 600, "sans-serif-medium")
-        bold = KeylineView.font(this, 700, "sans-serif-medium")
+        regular = bundledFont(this, 400, "sans-serif")
+        semibold = bundledFont(this, 600, "sans-serif-medium")
+        bold = bundledFont(this, 700, "sans-serif-medium")
         styleWindow()
 
         setupSlot = FrameLayout(this)

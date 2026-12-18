@@ -170,24 +170,24 @@ class KeylineService :
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
         val view = view ?: return
         when (key) {
-            Prefs.COMPACT -> view.setCompact(Prefs.compact(this))
-            Prefs.ENTER_GESTURE -> view.setEnterGesture(Prefs.enterGesture(this))
-            Prefs.SWIPE_GUIDE -> view.setSwipeGuide(Prefs.swipeGuide(this))
-            Prefs.NUMBER_ROW -> view.setNumberRow(Prefs.numberRow(this))
-            Prefs.HIDE_COMMA -> view.setHideComma(Prefs.hideComma(this))
+            Prefs.COMPACT -> view.compact = Prefs.compact(this)
+            Prefs.ENTER_GESTURE -> view.enterGesture = Prefs.enterGesture(this)
+            Prefs.SWIPE_GUIDE -> view.swipeGuide = Prefs.swipeGuide(this)
+            Prefs.NUMBER_ROW -> view.numberRow = Prefs.numberRow(this)
+            Prefs.HIDE_COMMA -> view.hideComma = Prefs.hideComma(this)
         }
     }
 
     override fun onCreateInputView(): View {
         val v = KeylineView(this)
         view = v
-        v.setListener(this)
-        v.setCompact(Prefs.compact(this))
-        v.setEnterGesture(Prefs.enterGesture(this))
-        v.setSwipeGuide(Prefs.swipeGuide(this))
-        v.setNumberRow(Prefs.numberRow(this))
-        v.setHideComma(Prefs.hideComma(this))
-        v.setClipHistory(clipHistory)
+        v.listener = this
+        v.compact = Prefs.compact(this)
+        v.enterGesture = Prefs.enterGesture(this)
+        v.swipeGuide = Prefs.swipeGuide(this)
+        v.numberRow = Prefs.numberRow(this)
+        v.hideComma = Prefs.hideComma(this)
+        v.clipHistory = clipHistory
         styleNavigationBar(v.backgroundColour())
         return v
     }
@@ -242,8 +242,8 @@ class KeylineService :
         view?.let {
             it.setBase(field.base)
             it.setFieldKeys(field.altKey, field.numberKey)
-            it.setEnterLabel(field.enterLabel)
-            it.setIncognito(field.incognito)
+            it.enterLabel = field.enterLabel
+            it.incognito = field.incognito
         }
         shift = KeylineView.SHIFT_OFF
         autoCapitalize()
@@ -409,9 +409,8 @@ class KeylineService :
     }
 
     /** Pastes [text]: a word being typed is kept as it stands first. */
-    override fun onPaste(text: String?) {
+    override fun onPaste(text: String) {
         val ic = currentInputConnection ?: return
-        if (text == null) return
         noteOwnEdit()
         if (taps.isNotEmpty()) {
             ic.finishComposingText()
@@ -678,7 +677,7 @@ class KeylineService :
 
     private fun setShift(state: Int) {
         shift = state
-        view?.setShift(state)
+        view?.shift = state
     }
 
     // ------------------------------------------------------- the suggestions
@@ -692,8 +691,8 @@ class KeylineService :
             refresh()
             return
         }
-        if (clipShown != null && slot == 0) {
-            onPaste(clipShown)
+        clipShown?.takeIf { slot == 0 }?.let {
+            onPaste(it)
             return
         }
         val picked = slots.getOrNull(slot) ?: return

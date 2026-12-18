@@ -145,8 +145,8 @@ internal class TileView(context: Context, colors: SetupColors, val compact: Bool
 internal class StripView(context: Context, colors: SetupColors, font: Typeface) : SetupView(context, colors) {
     private val rowColors = intArrayOf(
         colors.letters,
-        KeylineView.blend(colors.letters, colors.accent, 0.35f),
-        KeylineView.blend(colors.letters, colors.accent, 0.7f),
+        blend(colors.letters, colors.accent, 0.35f),
+        blend(colors.letters, colors.accent, 0.7f),
     )
 
     init {
@@ -172,14 +172,14 @@ internal class StripView(context: Context, colors: SetupColors, font: Typeface) 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        paint.color = KeylineView.blend(colors.bg, colors.text, 0.04f)
+        paint.color = blend(colors.bg, colors.text, 0.04f)
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.color = colors.line
         canvas.drawRect(0f, 0f, w, dp(1f), paint)
         canvas.drawRect(0f, h - dp(1f), w, h, paint)
 
         setTextSize(11)
-        paint.color = KeylineView.blend(colors.bg, colors.dim, 0.75f)
+        paint.color = blend(colors.bg, colors.dim, 0.75f)
         val markY = dp(17f) - baseline()
         for ((rank, mark) in MARKS.withIndex()) {
             canvas.drawText(mark.toString(), toPx(Layout.x(Layout.atRank(rank))), markY, paint)
