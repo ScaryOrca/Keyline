@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -15,7 +14,6 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -53,13 +51,11 @@ class SetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-        palette = if (dark) SetupColors.DARK else SetupColors.LIGHT
+        palette = if (isNight) SetupColors.DARK else SetupColors.LIGHT
         regular = KeylineView.font(this, 400, "sans-serif")
         semibold = KeylineView.font(this, 600, "sans-serif-medium")
         bold = KeylineView.font(this, 700, "sans-serif-medium")
-        styleWindow(dark)
+        styleWindow()
 
         setupSlot = FrameLayout(this)
         val page = vertical().apply {
@@ -84,21 +80,13 @@ class SetupActivity : Activity() {
 
     /** The bars the screen's colour, their icons dark on light. */
     @Suppress("DEPRECATION")
-    private fun styleWindow(dark: Boolean) {
+    private fun styleWindow() {
         window.setBackgroundDrawable(ColorDrawable(palette.bg))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             window.statusBarColor = palette.bg
             window.navigationBarColor = palette.bg
         }
-        if (dark) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.decorView.windowInsetsController?.setSystemBarsAppearance(light, light)
-        } else {
-            window.decorView.systemUiVisibility =
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
+        window.setDarkBarIcons(!isNight, status = true)
     }
 
     /**
@@ -230,11 +218,11 @@ class SetupActivity : Activity() {
         return LinearLayout(this).apply {
             addView(
                 tile(stripTile, R.string.setup_strip, R.string.setup_strip_sub),
-                fill().apply { rightMargin = dp(5) },
+                fill(MATCH_PARENT).apply { rightMargin = dp(5) },
             )
             addView(
                 tile(compactTile, R.string.setup_compact, R.string.setup_compact_sub),
-                fill().apply { leftMargin = dp(5) },
+                fill(MATCH_PARENT).apply { leftMargin = dp(5) },
             )
         }
     }
@@ -300,17 +288,17 @@ class SetupActivity : Activity() {
 
     /** What it has learned, as three numbers. */
     private fun learned(): View {
-        stats = List(3) { label("–", 24, bold, palette.text) }
+        stats = List(3) { label("–", 22, bold, palette.text).apply { maxLines = 1 } }
         val names = listOf(R.string.setup_stat_words, R.string.setup_stat_taps, R.string.setup_stat_spread)
         return LinearLayout(this).apply {
             for ((i, number) in stats.withIndex()) {
                 val box = vertical().apply {
                     background = ColorDrawable(palette.surface)
-                    pad(12, 14, 12, 14)
+                    pad(10, 14, 10, 14)
                     addView(number)
                     addView(label(getString(names[i]), 12, regular, palette.dim))
                 }
-                addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) leftMargin = dp(10) })
+                addView(box, fill(MATCH_PARENT).apply { if (i > 0) leftMargin = dp(10) })
             }
         }
     }
@@ -414,7 +402,7 @@ class SetupActivity : Activity() {
     private fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     /** The width the other views in a row leave. */
-    private fun fill() = LayoutParams(0, WRAP_CONTENT, 1f)
+    private fun fill(height: Int = WRAP_CONTENT) = LayoutParams(0, height, 1f)
 
     /** Full width, less the 16dp margin at each side; margins above and below in dp. */
     private fun inset(top: Int = 0, bottom: Int = 0) = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
