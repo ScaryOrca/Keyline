@@ -28,14 +28,13 @@ erases what Keyline has learned. If it leaks, someone else can sign updates.
 
 ## Each release
 
-1. Set `appVersion` in `app/build.gradle.kts`, commit and push. Skip this for the
-   first release, which is the 0.1 already there.
+1. Set `appVersion` in `app/build.gradle.kts`, commit and push.
 
 2. Tag that commit with the same version, and push the tag:
 
    ```sh
-   git tag v0.1
-   git push origin v0.1
+   git tag v0.2
+   git push origin v0.2
    ```
 
 3. When the Release workflow is done, open the draft under Releases. Install its
@@ -44,9 +43,17 @@ erases what Keyline has learned. If it leaks, someone else can sign updates.
 
 4. Edit the notes and publish.
 
-If the draft turns out to be broken, delete it and the tag (`git push --delete
-origin v0.1` and `git tag -d v0.1`), fix the problem, and tag again. Once a
-version is published, fix it with a new version instead.
+A draft can be replaced as often as needed, to fix it or to add more commits:
+delete it on GitHub, then move the tag to the latest commit.
+
+```sh
+git push --delete origin v0.2
+git tag -d v0.2
+git tag v0.2
+git push origin v0.2
+```
+
+Once a version is published, the next one needs a higher number.
 
 A debug build is signed with another key, so going from one to a release means
 uninstalling it. Export first, in the app, and import afterwards.
