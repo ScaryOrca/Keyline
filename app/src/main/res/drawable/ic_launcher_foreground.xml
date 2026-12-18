@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A k, in Host Grotesk, standing on the strip: its staggered letters as ticks in
+     their row colours, and a tap below. Within the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#ECEEED"
+        android:pathData="M49.42,50.8L47.26,47.51L57.74,36.17H63.7ZM44.73,57V26.76H49.77V57ZM58.86,57L50.71,46.43L53.78,43.36L65.08,57Z" />
+    <path
+        android:fillColor="#ECEEED"
+        android:pathData="M34.70,61.90h1.80v7.00h-1.80zM48.50,61.90h1.80v7.00h-1.80zM57.70,61.90h1.80v7.00h-1.80zM66.90,61.90h1.80v7.00h-1.80zM71.50,61.90h1.80v7.00h-1.80z" />
+    <path
+        android:fillColor="#C6E5EB"
+        android:pathData="M39.30,64.50h1.80v7.00h-1.80zM53.10,64.50h1.80v7.00h-1.80zM62.30,64.50h1.80v7.00h-1.80zM76.10,64.50h1.80v7.00h-1.80z" />
+    <path
+        android:fillColor="#A0DCE8"
+        android:pathData="M30.10,67.10h1.80v7.00h-1.80zM43.90,67.10h1.80v7.00h-1.80z" />
+    <path
+        android:fillColor="#7FD4E6"
+        android:pathData="M55,77a3,3 0,1 1,0 6a3,3 0,1 1,0 -6z" />
+</vector>
