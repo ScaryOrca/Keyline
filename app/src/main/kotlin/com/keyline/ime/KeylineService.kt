@@ -192,13 +192,14 @@ class KeylineService :
         return v
     }
 
-    /** The navigation bar in the keyboard's colour. */
+    /** The navigation bar in the keyboard's colour, with icons that show on it. */
     @Suppress("DEPRECATION")
     private fun styleNavigationBar(background: Int) {
         val w = window?.window ?: return
         // From Android 15 the keyboard draws under the navigation bar itself (and pads for
         // it); before that the bar is separate, so colour it to match.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) w.navigationBarColor = background
+        w.setDarkBarIcons(!isNight, status = false)
     }
 
     /**
