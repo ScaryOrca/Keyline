@@ -2,6 +2,7 @@ package com.keyline.ime
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.util.Locale
 
 /** User settings, shared by the setup screen and the keyboard. */
 internal object Prefs {
@@ -11,11 +12,18 @@ internal object Prefs {
     const val NUMBER_ROW = "number_row"
     const val AUTOCORRECT = "autocorrect"
     const val HIDE_COMMA = "hide_comma"
+    const val THEME = "theme"
+    const val ACCENT = "accent"
+    const val HEIGHT = "height"
+    private const val VIBRATION = "vibration"
     private const val SKIN_TONE = "skin_tone"
     const val RECENT_EMOJI = "recent_emoji"
 
     /** The settings that are on or off. */
     private val SWITCHES = listOf(COMPACT, ENTER_GESTURE, SWIPE_GUIDE, NUMBER_ROW, AUTOCORRECT, HIDE_COMMA)
+
+    /** The ones that are one of several. */
+    private val CHOICES = listOf(THEME, ACCENT, HEIGHT, VIBRATION)
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -51,6 +59,33 @@ internal object Prefs {
 
     fun setNumberRow(c: Context, on: Boolean) = set(c, NUMBER_ROW, on)
 
+    fun theme(c: Context): Theme = choice(c, THEME, Theme.AUTO)
+
+    fun setTheme(c: Context, theme: Theme) = choose(c, THEME, theme)
+
+    /** The accent, for the themes that don't take theirs from the wallpaper. */
+    fun accent(c: Context): Accent = choice(c, ACCENT, Accent.CYAN)
+
+    fun setAccent(c: Context, accent: Accent) = choose(c, ACCENT, accent)
+
+    fun height(c: Context): KeyHeight = choice(c, HEIGHT, KeyHeight.NORMAL)
+
+    fun setHeight(c: Context, height: KeyHeight) = choose(c, HEIGHT, height)
+
+    fun vibration(c: Context): Vibration = choice(c, VIBRATION, Vibration.PHONE)
+
+    fun setVibration(c: Context, vibration: Vibration) = choose(c, VIBRATION, vibration)
+
+    /** A setting that is one of several, saved as its name in lower case. */
+    private inline fun <reified E : Enum<E>> choice(c: Context, key: String, default: E): E =
+        named<E>(prefs(c).getString(key, null)) ?: default
+
+    private fun choose(c: Context, key: String, value: Enum<*>) =
+        prefs(c).edit().putString(key, value.name.lowercase(Locale.ROOT)).apply()
+
+    private inline fun <reified E : Enum<E>> named(name: String?): E? =
+        enumValues<E>().find { it.name.equals(name, ignoreCase = true) }
+
     /** Skin tone for emoji that take one: 0 the default yellow, 1 (light) to 5 (dark). */
     fun skinTone(c: Context): Int = prefs(c).getInt(SKIN_TONE, 0)
 
@@ -64,7 +99,7 @@ internal object Prefs {
     /** Every setting the user has changed, as text. */
     fun export(c: Context): Map<String, String> {
         val all = prefs(c).all
-        return (SWITCHES + SKIN_TONE + RECENT_EMOJI).filter { it in all }.associateWith { all[it].toString() }
+        return (SWITCHES + CHOICES + SKIN_TONE + RECENT_EMOJI).filter { it in all }.associateWith { all[it].toString() }
     }
 
     /** Puts the settings as [export] gave them; any it doesn't have, or that make no sense, go to their defaults. */
@@ -74,6 +109,8 @@ internal object Prefs {
             val on = saved[key]?.toBooleanStrictOrNull()
             if (on != null) edit.putBoolean(key, on) else edit.remove(key)
         }
+        // A name this version doesn't know reads as the default.
+        for (key in CHOICES) saved[key]?.let { edit.putString(key, it) } ?: edit.remove(key)
         val tone = saved[SKIN_TONE]?.toIntOrNull()
         if (tone in 0 until EmojiTones.TONES) edit.putInt(SKIN_TONE, tone!!) else edit.remove(SKIN_TONE)
         edit.putString(RECENT_EMOJI, saved[RECENT_EMOJI].orEmpty())

@@ -14,7 +14,7 @@ Settings mentioned here are in the Keyline app.
 - Swipe right for a space.
 - Swipe up for the full keyboard, and down on it to come back.
 - Swipe up and to the right for enter, if that is turned on.
-- Heading up shows a guide to where each swipe goes. Cyan runs along the line and
+- Heading up shows a guide to where each swipe goes. The accent color runs along the line and
   reaches the circle when letting go will act. The guide can be turned off.
 - Sliding back to the start before letting go cancels a swipe, and no letter is
   typed. A word already deleted stays deleted.
@@ -94,6 +94,16 @@ It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
   a tap pastes, and holding then sliding pins or deletes.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
   and copies made in a password field or incognito, are never kept.
+
+## Look and feel
+
+- Themes: Follow phone (Light or Dark, with the phone), Light, Dark, Black for OLED
+  screens, Midnight, and Wallpaper, which takes its colors from your wallpaper and
+  needs Android 12 or newer.
+- Every theme but Wallpaper has a choice of six accent colors.
+- Key height has four steps, for the strip and the keys alike.
+- Vibration can be off, as the phone's own settings have it, or always light or
+  strong.
 
 ## Moving to another phone
 

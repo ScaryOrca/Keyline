@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 /**
  * The launcher screen, in the keyboard's own look: setup (turn it on, switch to
  * it) until done, a field to try it, the settings, what it has learned, the
- * main gestures, and credits. Light or dark with the phone.
+ * main gestures, and credits. In the keyboard's theme.
  */
 class SetupActivity : Activity() {
     private lateinit var palette: SetupColors
@@ -54,12 +54,15 @@ class SetupActivity : Activity() {
     private lateinit var setupSlot: FrameLayout
     private lateinit var stripTile: TileView
     private lateinit var compactTile: TileView
+    private lateinit var tryField: EditText
+    private lateinit var scroll: ScrollView
+
+    /** The keyboard as it will look; and whether that is the full one. */
+    private lateinit var preview: KeyboardPreview
+    private var previewFull = false
 
     /** What it has learned: the words known, the taps seen, and their spread. */
     private lateinit var stats: List<TextView>
-
-    /** Sets each switch to its setting again. */
-    private val switches = ArrayList<() -> Unit>()
 
     /** Whether the export being saved takes the pinned clips along. */
     private var exportClips = false
@@ -67,18 +70,38 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportClips = savedInstanceState?.getBoolean(EXPORT_CLIPS) ?: false
-        palette = if (isNight) SetupColors.DARK else SetupColors.LIGHT
+        previewFull = savedInstanceState?.getBoolean(PREVIEW_FULL) ?: false
         regular = bundledFont(this, 400, "sans-serif")
         semibold = bundledFont(this, 600, "sans-serif-medium")
         bold = bundledFont(this, 700, "sans-serif-medium")
-        styleWindow()
+        build()
+    }
+
+    /** Makes the whole screen, in the theme chosen. */
+    private fun build() {
+        val colors = KeylineColors.of(this)
+        palette = SetupColors.of(colors)
+        // For the dialogs and the text field's handles.
+        setTheme(
+            if (colors.isDark) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar,
+        )
+        styleWindow(colors.isDark)
 
         setupSlot = FrameLayout(this)
+        tryField = tryField()
+        preview = KeyboardPreview(this)
         val page = vertical().apply {
             addView(hero())
             addView(StripView(context, palette, regular), LayoutParams(MATCH_PARENT, dp(84)))
             addView(setupSlot, inset(top = 18))
-            addView(tryField(), inset(top = 14))
+            addView(tryField, inset(top = 14))
+            addView(header(R.string.setup_section_look))
+            addView(themeTiles(), inset())
+            addView(if (wallpaperColors()) wallpaperNote() else accents(), inset(top = 10, bottom = 10))
+            addView(feelSettings(), inset(bottom = 10))
+            addView(previewChoice(), inset())
+            addView(preview, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(header(R.string.setup_section_keyboard))
             addView(layoutTiles(), inset(bottom = 10))
             addView(keyboardSettings(), inset())
@@ -93,17 +116,40 @@ class SetupActivity : Activity() {
             addView(about())
         }
         setContentView(edgeToEdge(page))
+        showPreview()
+    }
+
+    /** Makes the screen again after a change of colors, as far down and with the same text. */
+    private fun rebuild() {
+        val y = scroll.scrollY
+        val text = tryField.text.toString()
+        val cursor = tryField.selectionStart.takeIf { tryField.hasFocus() }
+        build()
+        tryField.setText(text)
+        if (cursor != null) {
+            tryField.requestFocus()
+            tryField.setSelection(cursor)
+        }
+        showAll()
+        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    /** Everything that can change while the screen is away. */
+    private fun showAll() {
+        showSetup()
+        showLayout()
+        whenLoaded(::showStats)
     }
 
     /** The bars the screen's colour, their icons dark on light. */
     @Suppress("DEPRECATION")
-    private fun styleWindow() {
+    private fun styleWindow(dark: Boolean) {
         window.setBackgroundDrawable(ColorDrawable(palette.bg))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             window.statusBarColor = palette.bg
             window.navigationBarColor = palette.bg
         }
-        window.setDarkBarIcons(!isNight, status = true)
+        window.setDarkBarIcons(!dark, status = true)
     }
 
     /**
@@ -112,7 +158,7 @@ class SetupActivity : Activity() {
      */
     @Suppress("DEPRECATION")
     private fun edgeToEdge(page: View): View {
-        val scroll = ScrollView(this).apply {
+        scroll = ScrollView(this).apply {
             clipToPadding = false
             addView(page)
         }
@@ -129,9 +175,7 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        showSetup()
-        showLayout()
-        whenLoaded(::showStats)
+        showAll()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -214,7 +258,7 @@ class SetupActivity : Activity() {
         Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             ?.startsWith("$packageName/") == true
 
-    private fun tryField(): View = EditText(this).apply {
+    private fun tryField() = EditText(this).apply {
         setHint(R.string.setup_try)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
             InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -227,6 +271,130 @@ class SetupActivity : Activity() {
         typeface = regular
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     }
+
+    // --------------------------------------------------------- look and feel
+
+    /** The themes, as pictures of the keyboard in each, three to a row. */
+    private fun themeTiles(): View = vertical().apply {
+        for ((r, themes) in Theme.available.chunked(3).withIndex()) {
+            addView(LinearLayout(context).apply {
+                for (i in 0 until 3) {
+                    val tile = themes.getOrNull(i)?.let(::themeTile) ?: View(context)
+                    addView(tile, fill(MATCH_PARENT).apply { if (i > 0) leftMargin = dp(8) })
+                }
+            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (r > 0) topMargin = dp(8) })
+        }
+    }
+
+    private fun themeTile(theme: Theme): View = vertical().apply {
+        val accent = Prefs.accent(context)
+        fun of(theme: Theme) = SetupColors.of(KeylineColors.of(context, theme, accent))
+        val picture = if (theme == Theme.AUTO) {
+            TileView(context, of(Theme.DARK), compact = false, others = of(Theme.LIGHT))
+        } else {
+            TileView(context, of(theme), compact = false)
+        }
+        pad(10, 10, 10, 10)
+        addView(picture, LayoutParams(MATCH_PARENT, dp(46)))
+        addView(label(getString(THEME_NAMES.getValue(theme)), 13, semibold, palette.text).apply { pad(0, 9, 0, 0) })
+        frame(theme == Prefs.theme(context))
+        setOnClickListener {
+            if (theme == Prefs.theme(context)) return@setOnClickListener
+            Prefs.setTheme(context, theme)
+            rebuild()
+        }
+    }
+
+    /** Whether the theme takes its colors, accent and all, from the wallpaper. */
+    private fun wallpaperColors() = Prefs.theme(this).let { it == Theme.WALLPAPER && it in Theme.available }
+
+    private fun wallpaperNote(): View = label(getString(R.string.setup_wallpaper_note), 13, regular, palette.dim).apply {
+        background = ColorDrawable(palette.surface)
+        pad(16, 14, 16, 14)
+    }
+
+    private fun accents(): View = LinearLayout(this).apply {
+        background = ColorDrawable(palette.surface)
+        pad(6, 4, 6, 4)
+        val isDark = KeylineColors.of(context).isDark
+        for (accent in Accent.entries) {
+            val chosen = accent == Prefs.accent(context)
+            val swatch = Swatch(context, palette, if (isDark) accent.onDark else accent.onLight, chosen)
+            swatch.contentDescription = getString(ACCENT_NAMES.getValue(accent))
+            swatch.isSelected = chosen
+            swatch.setOnClickListener {
+                if (accent == Prefs.accent(context)) return@setOnClickListener
+                Prefs.setAccent(context, accent)
+                rebuild()
+            }
+            addView(swatch, fill(dp(48)))
+        }
+    }
+
+    private fun feelSettings(): View = group().apply {
+        addView(choice(R.string.setup_height, KeyHeight.entries, HEIGHT_NAMES, Prefs::height) {
+            Prefs.setHeight(context, it)
+            showPreview()
+        })
+        addView(choice(R.string.setup_vibration, Vibration.entries, VIBRATION_NAMES, Prefs::vibration) {
+            Prefs.setVibration(context, it)
+            click() // how it feels
+        })
+    }
+
+    /** A setting that is one of a few: its name, and a button for each. */
+    private fun <T> choice(
+        title: Int,
+        values: List<T>,
+        names: Map<T, Int>,
+        get: (Context) -> T,
+        set: View.(T) -> Unit,
+    ): View = vertical().apply {
+        pad(16, 14, 16, 16)
+        addView(label(getString(title), 16, semibold, palette.text).apply { pad(0, 0, 0, 10) })
+        addView(segments(values, names, { get(context) }, set))
+    }
+
+    /** Buttons side by side, the one chosen in the accent. */
+    private fun <T> segments(values: List<T>, names: Map<T, Int>, get: () -> T, set: View.(T) -> Unit): View {
+        val buttons = values.map { value ->
+            label(getString(names.getValue(value)), 13, semibold, palette.text).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+            }
+        }
+        fun show() {
+            for ((button, value) in buttons.zip(values)) {
+                val chosen = value == get()
+                button.background = ColorDrawable(if (chosen) palette.accent else palette.segment)
+                button.setTextColor(if (chosen) palette.accentText else palette.text)
+                button.isSelected = chosen
+            }
+        }
+        show()
+        return LinearLayout(this).apply {
+            for ((button, value) in buttons.zip(values)) {
+                button.setOnClickListener {
+                    button.set(value)
+                    show()
+                }
+                addView(button, fill(dp(44)))
+            }
+        }
+    }
+
+    private fun previewChoice(): View = segments(
+        listOf(false, true),
+        mapOf(false to R.string.setup_strip, true to R.string.setup_preview_full),
+        { previewFull },
+    ) {
+        previewFull = it
+        showPreview()
+    }
+
+    private fun showPreview() = preview.show(previewFull)
+
+    // -------------------------------------------------------------- settings
 
     /** The strip or compact, as pictures to choose from. */
     private fun layoutTiles(): View {
@@ -252,6 +420,7 @@ class SetupActivity : Activity() {
         setOnClickListener {
             Prefs.setCompact(context, picture.compact)
             showLayout()
+            showPreview()
         }
     }
 
@@ -259,15 +428,17 @@ class SetupActivity : Activity() {
     private fun showLayout() {
         val compact = Prefs.compact(this)
         for (picture in listOf(stripTile, compactTile)) {
-            val chosen = picture.compact == compact
-            (picture.parent as View).apply {
-                background = GradientDrawable().apply {
-                    setColor(palette.surface)
-                    setStroke(dp(2), if (chosen) palette.accent else palette.surface)
-                }
-                isSelected = chosen
-            }
+            (picture.parent as View).frame(picture.compact == compact)
         }
+    }
+
+    /** A tile's background, with an accent frame if it is the one chosen. */
+    private fun View.frame(chosen: Boolean) {
+        background = GradientDrawable().apply {
+            setColor(palette.surface)
+            setStroke(dp(2), if (chosen) palette.accent else palette.surface)
+        }
+        isSelected = chosen
     }
 
     private fun keyboardSettings(): View = group().apply {
@@ -284,13 +455,13 @@ class SetupActivity : Activity() {
     /** A setting: its name and what it does, and a square switch; the whole row toggles it. */
     private fun toggle(title: Int, sub: Int, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) = row().apply {
         val switch = SquareSwitch(context, palette, get(context))
-        switches += { switch.on = get(context) }
         addView(titled(title, sub), fill())
         addView(switch, LayoutParams(dp(44), dp(24)).apply { leftMargin = dp(14) })
         contentDescription = getString(title)
         setOnClickListener {
             switch.on = !switch.on
             set(context, switch.on)
+            showPreview()
         }
     }
 
@@ -386,6 +557,7 @@ class SetupActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(EXPORT_CLIPS, exportClips)
+        outState.putBoolean(PREVIEW_FULL, previewFull)
     }
 
     @Deprecated("Its replacement needs AndroidX")
@@ -455,12 +627,8 @@ class SetupActivity : Activity() {
             save()
         }
         Engine.get(this).replaceLearned(backup.words, backup.touch)
-        for (update in switches) update()
-        showLayout()
-        whenLoaded {
-            showStats()
-            say(R.string.setup_imported)
-        }
+        rebuild()
+        whenLoaded { say(R.string.setup_imported) }
     }
 
     /** What [use] gives, or null if the file can't be read or written: other apps provide them, and fail in their own ways. */
@@ -597,5 +765,35 @@ class SetupActivity : Activity() {
         const val EXPORT = 1
         const val IMPORT = 2
         const val EXPORT_CLIPS = "export_clips"
+        const val PREVIEW_FULL = "preview_full"
+
+        val THEME_NAMES = mapOf(
+            Theme.AUTO to R.string.theme_auto,
+            Theme.LIGHT to R.string.theme_light,
+            Theme.DARK to R.string.theme_dark,
+            Theme.BLACK to R.string.theme_black,
+            Theme.MIDNIGHT to R.string.theme_midnight,
+            Theme.WALLPAPER to R.string.theme_wallpaper,
+        )
+        val ACCENT_NAMES = mapOf(
+            Accent.CYAN to R.string.accent_cyan,
+            Accent.BLUE to R.string.accent_blue,
+            Accent.GREEN to R.string.accent_green,
+            Accent.AMBER to R.string.accent_amber,
+            Accent.CORAL to R.string.accent_coral,
+            Accent.LILAC to R.string.accent_lilac,
+        )
+        val HEIGHT_NAMES = mapOf(
+            KeyHeight.SHORT to R.string.height_short,
+            KeyHeight.NORMAL to R.string.height_normal,
+            KeyHeight.TALL to R.string.height_tall,
+            KeyHeight.TALLER to R.string.height_taller,
+        )
+        val VIBRATION_NAMES = mapOf(
+            Vibration.OFF to R.string.vibration_off,
+            Vibration.PHONE to R.string.vibration_phone,
+            Vibration.LIGHT to R.string.vibration_light,
+            Vibration.STRONG to R.string.vibration_strong,
+        )
     }
 }

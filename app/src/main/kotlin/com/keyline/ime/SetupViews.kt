@@ -6,7 +6,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.widget.FrameLayout
 import com.keyline.engine.Layout
 import kotlin.math.roundToInt
 
@@ -22,34 +25,25 @@ internal class SetupColors(
     val accentText: Int,
     val letters: Int,
     val line: Int,
+    /** A button not chosen, among several. */
+    val segment: Int,
     val danger: Int,
 ) {
     companion object {
-        val DARK = SetupColors(
-            bg = 0xFF0E0F0F.toInt(),
-            surface = 0xFF1B1C1B.toInt(),
-            field = 0xFF2E302F.toInt(),
-            bar = 0xFF323232.toInt(),
-            text = 0xFFECEEED.toInt(),
-            dim = 0xFF9C9E9D.toInt(),
-            accent = 0xFF7FD4E6.toInt(),
-            accentText = 0xFF0F1110.toInt(),
-            letters = 0xFFCFEAF0.toInt(),
-            line = 0xFF2A2C2B.toInt(),
-            danger = 0xFFF2A39B.toInt(),
-        )
-        val LIGHT = SetupColors(
-            bg = 0xFFEDF0F5.toInt(),
-            surface = 0xFFFFFFFF.toInt(),
-            field = 0xFFFFFFFF.toInt(),
-            bar = 0xFFDDE2EA.toInt(),
-            text = 0xFF1A1C20.toInt(),
-            dim = 0xFF5D6370.toInt(),
-            accent = 0xFF3466D0.toInt(),
-            accentText = 0xFFFFFFFF.toInt(),
-            letters = 0xFF1A1C20.toInt(),
-            line = 0xFFDDE2EA.toInt(),
-            danger = 0xFFB3261E.toInt(),
+        /** The settings screen in the keyboard's theme. */
+        fun of(k: KeylineColors) = SetupColors(
+            bg = k.background,
+            surface = if (k.isDark) blend(k.background, k.text, 0.07f) else k.key,
+            field = k.key,
+            bar = k.bar,
+            text = k.text,
+            dim = if (k.isDark) blend(k.textDim, k.background, 0.2f) else k.textDim,
+            accent = k.accent,
+            accentText = k.accentText,
+            letters = k.letters,
+            line = blend(k.background, k.text, 0.13f),
+            segment = if (k.isDark) blend(k.background, k.text, 0.15f) else k.keyAlt,
+            danger = if (k.isDark) 0xFFF2A39B.toInt() else 0xFFB3261E.toInt(),
         )
     }
 }
@@ -99,20 +93,100 @@ internal class SquareSwitch(context: Context, colors: SetupColors, on: Boolean) 
     }
 }
 
+/** An accent to choose: a square of it, framed if it is the one chosen. */
+@SuppressLint("ViewConstructor")
+internal class Swatch(context: Context, colors: SetupColors, private val color: Int, private val chosen: Boolean) :
+    SetupView(context, colors) {
+    override fun onDraw(canvas: Canvas) {
+        fun square(half: Float) =
+            canvas.drawRect(width / 2f - half, height / 2f - half, width / 2f + half, height / 2f + half, paint)
+        if (chosen) {
+            paint.color = colors.text
+            square(dp(20f))
+            paint.color = colors.surface
+            square(dp(18f))
+        }
+        paint.color = color
+        square(dp(14f))
+    }
+}
+
+/** The keyboard itself, as the settings have it, to look at and not to touch. */
+@SuppressLint("ViewConstructor")
+internal class KeyboardPreview(context: Context) : FrameLayout(context) {
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
+    /** Draws it afresh, the strip or the full keyboard. */
+    fun show(full: Boolean) {
+        removeAllViews()
+        val keyboard = KeylineView(context).apply {
+            compact = Prefs.compact(context)
+            enterGesture = Prefs.enterGesture(context)
+            numberRow = Prefs.numberRow(context)
+            hideComma = Prefs.hideComma(context)
+            if (full) setBase(KeylineView.BASE_FULL)
+            setSuggestions(arrayOf("weather", "wealthy", "weathered"), 0, 3)
+            if (!full) setTapMarks("weather".mapIndexed { i, c -> Layout.x(c - 'a') + MISSES[i] })
+        }
+        // Without the see-through band, which is for popups.
+        addView(keyboard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = -keyboard.bandHeight
+        })
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent) = true
+
+    /** Not for the keyboard, which would leave room for the navigation bar. */
+    override fun dispatchApplyWindowInsets(insets: WindowInsets) = insets
+
+    private companion object {
+        val MISSES = floatArrayOf(0.13f, -0.09f, 0.15f, -0.11f, 0.08f, -0.17f, 0.11f)
+    }
+}
+
 /** A small picture of the strip keyboard, or compact (no bottom row). */
 @SuppressLint("ViewConstructor")
-internal class TileView(context: Context, colors: SetupColors, val compact: Boolean) : SetupView(context, colors) {
+internal class TileView(
+    context: Context,
+    colors: SetupColors,
+    val compact: Boolean,
+    /** With other colors, for the half of it past a slant: a theme that is light or dark. */
+    private val others: SetupColors? = null,
+) : SetupView(context, colors) {
+    private val half = Path()
+
     override fun onDraw(canvas: Canvas) {
+        draw(canvas, colors)
+        if (others == null) return
         val w = width.toFloat()
         val h = height.toFloat()
+        half.rewind()
+        half.moveTo(w * 0.62f, 0f)
+        half.lineTo(w, 0f)
+        half.lineTo(w, h)
+        half.lineTo(w * 0.38f, h)
+        half.close()
+        canvas.save()
+        canvas.clipPath(half)
+        draw(canvas, others)
+        canvas.restore()
+    }
+
+    private fun draw(canvas: Canvas, colors: SetupColors) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val bar = h * 14 / 74
+        val row = h * 16 / 74
         paint.color = colors.bg
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.color = colors.bar
-        canvas.drawRect(0f, 0f, w, dp(14f), paint)
+        canvas.drawRect(0f, 0f, w, bar, paint)
 
         // The letters, as a dotted line.
-        val bottom = if (compact) h else h - dp(16f)
-        val y = (dp(14f) + bottom) / 2
+        val bottom = if (compact) h else h - row
+        val y = (bar + bottom) / 2
         paint.color = colors.letters
         paint.alpha = 140
         var x = w * 0.08f
@@ -130,7 +204,7 @@ internal class TileView(context: Context, colors: SetupColors, val compact: Bool
         for ((i, keyWidth) in KEY_WIDTHS.withIndex()) {
             paint.color = if (i == KEY_WIDTHS.lastIndex) colors.accent else colors.field
             val right = left + keyWidth * unit
-            canvas.drawRect(left, h - dp(16f) + gap, right - gap, h - gap, paint)
+            canvas.drawRect(left, h - row + gap, right - gap, h - gap, paint)
             left = right
         }
     }

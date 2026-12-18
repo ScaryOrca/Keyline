@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
@@ -282,6 +281,11 @@ internal class KeylineView(context: Context) : View(context) {
             insets.systemWindowInsetBottom
         }
 
+    val isDark get() = colors.isDark
+
+    /** The height of the see-through band on top, above the keyboard itself. */
+    val bandHeight get() = sizes.band
+
     /** Shows the recent emoji as saved, after a backup has replaced them. */
     fun reloadRecentEmoji() {
         if (emojiData.isInitialized()) emojiData.value.reloadRecent(context)
@@ -462,11 +466,7 @@ internal class KeylineView(context: Context) : View(context) {
         }
     }
 
-    /**
-     * The strip's height. Compact's is shorter: the letters sit in one narrow
-     * band, and with no bottom row the whole keyboard can be smaller.
-     */
-    private fun stripHeight(): Float = pen.dp(if (compact) 68 else 76)
+    private fun stripHeight(): Float = if (compact) sizes.compactStrip else sizes.strip
 
     /**
      * How much taller the emoji panel is than the full keyboard: a bar's height,
@@ -885,7 +885,7 @@ internal class KeylineView(context: Context) : View(context) {
             val dir = if (p.x > p.cursorX) 1 else -1
             listener?.onCursor(dir)
             p.cursorX += dir * step
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            tick()
         }
     }
 

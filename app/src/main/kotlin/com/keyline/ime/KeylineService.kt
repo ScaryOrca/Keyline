@@ -153,6 +153,14 @@ class KeylineService :
     private val clipExpiry = Runnable { if (view != null && isInputViewShown && taps.isEmpty()) refresh() }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
 
+    /** The view again, in new colors or a new size; if it is showing, set up for the field as before. */
+    private val remakeView = Runnable {
+        if (taps.isNotEmpty()) currentInputConnection?.finishComposingText()
+        resetWord()
+        setInputView(onCreateInputView())
+        currentInputEditorInfo?.takeIf { isInputViewShown }?.let { onStartInputView(it, true) }
+    }
+
     // ------------------------------------------------------------- lifecycle
 
     override fun onCreate() {
@@ -176,6 +184,11 @@ class KeylineService :
             Prefs.NUMBER_ROW -> view.numberRow = Prefs.numberRow(this)
             Prefs.HIDE_COMMA -> view.hideComma = Prefs.hideComma(this)
             Prefs.RECENT_EMOJI -> view.reloadRecentEmoji()
+            Prefs.THEME, Prefs.ACCENT, Prefs.HEIGHT -> {
+                // Once, if several change together (an import).
+                handler.removeCallbacks(remakeView)
+                handler.post(remakeView)
+            }
         }
     }
 
@@ -189,18 +202,18 @@ class KeylineService :
         v.numberRow = Prefs.numberRow(this)
         v.hideComma = Prefs.hideComma(this)
         v.clipHistory = clipHistory
-        styleNavigationBar(v.backgroundColour())
+        styleNavigationBar(v)
         return v
     }
 
     /** The navigation bar in the keyboard's colour, with icons that show on it. */
     @Suppress("DEPRECATION")
-    private fun styleNavigationBar(background: Int) {
+    private fun styleNavigationBar(v: KeylineView) {
         val w = window?.window ?: return
         // From Android 15 the keyboard draws under the navigation bar itself (and pads for
         // it); before that the bar is separate, so colour it to match.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) w.navigationBarColor = background
-        w.setDarkBarIcons(!isNight, status = false)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) w.navigationBarColor = v.backgroundColour()
+        w.setDarkBarIcons(!v.isDark, status = false)
     }
 
     /**
