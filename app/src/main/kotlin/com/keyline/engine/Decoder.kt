@@ -27,8 +27,8 @@ import kotlin.math.min
  * context of the first.
  */
 class Decoder(
-    @get:JvmName("languageModel") val languageModel: LanguageModel,
-    @get:JvmName("touchModel") val touchModel: TouchModel,
+    val languageModel: LanguageModel,
+    val touchModel: TouchModel,
 ) {
     /** Log cost of one skipped letter or extra tap; negative infinity turns slips off. */
     var editPenalty = DEFAULT_EDIT_PENALTY
@@ -37,58 +37,51 @@ class Decoder(
     var splitPenalty = DEFAULT_SPLIT_PENALTY
 
     class Tap private constructor(
-        @JvmField val x: Float,
+        val x: Float,
         /** Letter index the user picked exactly, or -1 for an ordinary tap. */
-        @JvmField val exact: Int,
+        val exact: Int,
         /**
          * A key pressed on the full keyboard: [exact] is the key, but the keys
          * around it (on the QWERTY grid) are possible slips, and it may be an
          * extra tap.
          */
-        @JvmField val near: Boolean,
+        val near: Boolean,
     ) {
         val isExact: Boolean
             get() = exact >= 0
 
         companion object {
             /** A key pressed on the full keyboard, which may have been a neighbour. */
-            @JvmStatic
             fun key(letter: Int) = Tap(Layout.x(letter), letter, near = true)
 
-            @JvmStatic
             fun at(x: Float) = Tap(x, -1, near = false)
 
-            @JvmStatic
             fun exactly(letter: Int) = Tap(Layout.x(letter), letter, near = false)
         }
     }
 
-    class Candidate internal constructor(
-        @JvmField val word: String,
-        @JvmField val score: Double,
-        @JvmField val kind: Int,
-    ) {
+    enum class Kind {
+        WORD,
+        COMPLETION,
+
+        /** The most likely letter for each tap, not in the vocabulary. */
+        LITERAL,
+
+        /** Two words, for taps that missed the space between them; the word has a space in it. */
+        SPLIT,
+    }
+
+    class Candidate internal constructor(val word: String, val score: Double, val kind: Kind) {
         override fun toString(): String = word + String.format(Locale.ROOT, "(%.2f)", score)
-
-        companion object {
-            const val WORD = 0
-            const val COMPLETION = 1
-
-            /** The most likely letter for each tap, not in the vocabulary. */
-            const val LITERAL = 2
-
-            /** Two words, for taps that missed the space between them; the word has a space in it. */
-            const val SPLIT = 3
-        }
     }
 
     class Result internal constructor(
         /** Whole-word interpretations of the taps, best first, the literal string among them. */
-        @JvmField val words: List<Candidate>,
+        val words: List<Candidate>,
         /** Longer words that begin with an interpretation of the taps, best first. */
-        @JvmField val completions: List<Candidate>,
+        val completions: List<Candidate>,
         /** The most likely letter for each tap. */
-        @JvmField val literal: String,
+        val literal: String,
     ) {
         fun best(): Candidate? = words.firstOrNull()
 
@@ -192,10 +185,10 @@ class Decoder(
             target.offer(w, s)
         }
 
-        val wordList = words.toCandidates(lm, Candidate.WORD)
+        val wordList = words.toCandidates(lm, Kind.WORD)
         if (split) addSplits(wordList, firsts, seconds, maxWords)
         addLiteral(wordList, literal.toString(), literalScore + unseen, maxWords)
-        return Result(wordList, completions.toCandidates(lm, Candidate.COMPLETION), literal.toString())
+        return Result(wordList, completions.toCandidates(lm, Kind.COMPLETION), literal.toString())
     }
 
     /** Always offers the literal string, in its place by score, unless it is a word already. */
@@ -203,7 +196,7 @@ class Decoder(
         if (list.any { it.word.equals(literal, ignoreCase = true) }) return
         val known = languageModel.find(literal)
         if (known >= 0 && !languageModel.isBlocked(known)) return
-        val c = Candidate(literal, score, Candidate.LITERAL)
+        val c = Candidate(literal, score, Kind.LITERAL)
         val at = placeFor(list, score)
         if (at == list.size || list.size < max) {
             list.add(at, c)
@@ -229,7 +222,7 @@ class Decoder(
                     val w = seconds[k].ids[b]
                     val prior = after.seen[w] ?: (lm.logPrior(w) + after.rest)
                     val score = firsts[k].scores[a] + seconds[k].scores[b] - lm.logPrior(w) + prior + splitPenalty
-                    pairs += Candidate(first + " " + lm.word(w), score, Candidate.SPLIT)
+                    pairs += Candidate(first + " " + lm.word(w), score, Kind.SPLIT)
                 }
             }
         }
@@ -264,7 +257,7 @@ class Decoder(
             scores[at] = score
         }
 
-        fun toCandidates(lm: LanguageModel, kind: Int): MutableList<Candidate> =
+        fun toCandidates(lm: LanguageModel, kind: Kind): MutableList<Candidate> =
             MutableList(count) { Candidate(lm.word(ids[it]), scores[it], kind) }
     }
 
@@ -339,11 +332,10 @@ class Decoder(
          * full keyboard: the best whole word, if the letters aren't a word themselves
          * and it's likelier than them as typed. Null to keep them.
          */
-        @JvmStatic
         fun autocorrection(r: Result): Candidate? {
             // No literal candidate means the letters are a word: keep them.
-            val literal = r.words.firstOrNull { it.kind == Candidate.LITERAL } ?: return null
-            val word = r.words.firstOrNull { it.kind == Candidate.WORD || it.kind == Candidate.SPLIT } ?: return null
+            val literal = r.words.firstOrNull { it.kind == Kind.LITERAL } ?: return null
+            val word = r.words.firstOrNull { it.kind == Kind.WORD || it.kind == Kind.SPLIT } ?: return null
             if (literal.word != r.literal) return null
             if (r.literal.length < 2) return null // "u" or "x" is meant as typed
             return word.takeIf { it.score > literal.score }

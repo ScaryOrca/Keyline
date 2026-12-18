@@ -13,9 +13,9 @@ import kotlin.math.abs
  */
 internal class ClipHistory(private val file: File) {
     class Item(
-        @JvmField val text: String,
-        @JvmField val time: Long,
-        @JvmField var pinned: Boolean,
+        val text: String,
+        val time: Long,
+        var pinned: Boolean,
     )
 
     private val items = ArrayList<Item>()
@@ -83,7 +83,6 @@ internal class ClipHistory(private val file: File) {
         const val MAX_LENGTH = 20_000
 
         /** The history in [dir], as saved there. */
-        @JvmStatic
         fun load(dir: File): ClipHistory {
             val h = ClipHistory(File(dir, "clips.txt"))
             if (h.file.exists()) {

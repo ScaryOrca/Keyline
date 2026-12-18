@@ -118,7 +118,6 @@ internal class EmojiData private constructor() {
         private const val MAX_RESULTS = 160
         private val WHITESPACE = Regex("\\s+")
 
-        @JvmStatic
         fun load(c: Context): EmojiData {
             val d = EmojiData()
             val probe = Paint()

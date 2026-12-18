@@ -1,7 +1,6 @@
 package com.keyline.engine
 
 import java.io.BufferedReader
-import java.io.IOException
 import java.io.Reader
 import java.io.Writer
 import kotlin.math.exp
@@ -58,7 +57,6 @@ class LanguageModel {
     /** For tuning: smoothing of corpus pairs toward P0; 0 or less ignores them. */
     var baseBigramMu = DEFAULT_BASE_BIGRAM_MU
 
-    @get:JvmName("size")
     val size: Int
         get() = words.size
 
@@ -74,7 +72,6 @@ class LanguageModel {
     fun logPrior(i: Int): Float = logP0[i]
 
     /** Loads "word TAB count" lines, replacing nothing already loaded. */
-    @Throws(IOException::class)
     fun loadBase(input: Reader) {
         val counts = LinkedHashMap<String, Long>()
         BufferedReader(input).forEachLine { line ->
@@ -100,7 +97,6 @@ class LanguageModel {
      * tools/build_bigrams.py). Words not in the vocabulary are skipped; call after
      * [loadBase].
      */
-    @Throws(IOException::class)
     fun loadBigrams(input: Reader) {
         BufferedReader(input).forEachLine { line ->
             val p = line.split('\t')
@@ -310,7 +306,6 @@ class LanguageModel {
      * lines, "x TAB word" for each forgotten word, and "c TAB Word" for each word
      * the user gave capitals (after the counts, which may add the word).
      */
-    @Throws(IOException::class)
     fun writeUserData(out: Writer) {
         for (i in 0 until size) {
             if (userCount[i] > 0) out.write("u\t${words[i]}\t${userCount[i]}\n")
@@ -323,7 +318,6 @@ class LanguageModel {
     }
 
     /** Reads what [writeUserData] wrote, skipping damaged lines. */
-    @Throws(IOException::class)
     fun readUserData(input: Reader) {
         BufferedReader(input).forEachLine { readUserLine(it.split('\t')) }
         recompute()
@@ -396,7 +390,6 @@ class LanguageModel {
         private val NO_CONTEXT = Context(emptyMap(), 0.0)
 
         /** A word's letters as indices 0-25, or null if it has none or has non-ASCII letters. */
-        @JvmStatic
         fun keyOf(w: String?): ByteArray? {
             if (w == null) return null
             val k = ByteArray(w.length)

@@ -52,7 +52,6 @@ internal class EmojiTones private constructor(private val app: Context) {
         @SuppressLint("StaticFieldLeak") // the application context, which lives as long as the app
         private var instance: EmojiTones? = null
 
-        @JvmStatic
         @Synchronized
         fun get(c: Context): EmojiTones =
             instance ?: EmojiTones(c.applicationContext).also { instance = it }

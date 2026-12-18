@@ -27,7 +27,7 @@ android {
     }
 
     // The simulator is built with the unit tests, and never goes into the app.
-    sourceSets["test"].java.directories.add("../tools")
+    sourceSets["test"].kotlin.directories.add("../tools")
 
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -43,6 +43,6 @@ tasks.register<JavaExec>("simulate") {
     val tests = tasks.named<Test>("testDebugUnitTest")
     dependsOn("compileDebugUnitTestSources")
     classpath = files(tests.map { it.classpath })
-    mainClass = "Simulate"
+    mainClass = "SimulateKt"
     workingDir = rootDir
 }

@@ -38,27 +38,21 @@ object Layout {
     }
 
     /** Position of a letter (0 = 'a') along the strip, in key widths. */
-    @JvmStatic
     fun x(letter: Int): Float = x[letter]
 
     /** QWERTY row of a letter: 0 top, 1 home, 2 bottom. */
-    @JvmStatic
     fun row(letter: Int): Int = row[letter]
 
     /** The letter at position [i] of the strip, left to right. */
-    @JvmStatic
     fun atRank(i: Int): Int = order[i]
 
     /** Where a letter sits in the left-to-right strip order. */
-    @JvmStatic
     fun rankOf(letter: Int): Int = order.indexOf(letter)
 
     /** The letter whose centre is closest to [x]. */
-    @JvmStatic
     fun nearest(x: Float): Int = (0 until LETTERS).minBy { abs(x(it) - x) }
 
     /** Letter index of [c], or -1 if it is not an ASCII letter. */
-    @JvmStatic
     fun index(c: Char): Int = when (c) {
         in 'a'..'z' -> c - 'a'
         in 'A'..'Z' -> c - 'A'

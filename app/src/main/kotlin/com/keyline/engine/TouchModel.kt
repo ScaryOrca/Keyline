@@ -21,11 +21,9 @@ class TouchModel {
     private val bias = FloatArray(Layout.LETTERS)
     private var variance = DEFAULT_SIGMA * DEFAULT_SIGMA
 
-    @get:JvmName("observations")
     var observations = 0L
         private set
 
-    @get:JvmName("sigma")
     val sigma: Float
         get() = sqrt(variance.toDouble()).toFloat()
 

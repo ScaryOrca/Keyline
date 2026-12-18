@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
 class Engine private constructor(private val app: Context) {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private val onReady = ArrayList<Runnable>()
+    private val onReady = ArrayList<() -> Unit>()
     private val userFile = File(app.filesDir, "user_words.tsv")
     private val touchFile = File(app.filesDir, "touch_model.txt")
 
@@ -31,7 +31,6 @@ class Engine private constructor(private val app: Context) {
     private var unsavedChanges = 0
 
     /** The decoder, or null while the dictionary is still loading. */
-    @get:JvmName("decoder")
     var decoder: Decoder? = null
         private set
 
@@ -42,9 +41,9 @@ class Engine private constructor(private val app: Context) {
     /** Emoji to suggest for [word], best first; empty if none (or not loaded yet). */
     fun emojiFor(word: String?): Array<String> = word?.let { emojiKeywords[it.lowercase()] } ?: emptyArray()
 
-    /** Runs [r] on the main thread once the dictionary is loaded. */
-    fun whenReady(r: Runnable) {
-        if (decoder != null) r.run() else onReady += r
+    /** Runs [action] on the main thread once the dictionary is loaded. */
+    fun whenReady(action: () -> Unit) {
+        if (decoder != null) action() else onReady += action
     }
 
     private fun load() {
@@ -79,7 +78,7 @@ class Engine private constructor(private val app: Context) {
         main.post {
             decoder = loaded
             emojiKeywords = keywords
-            for (r in onReady) r.run()
+            for (action in onReady) action()
             onReady.clear()
         }
     }
@@ -138,7 +137,6 @@ class Engine private constructor(private val app: Context) {
         @SuppressLint("StaticFieldLeak") // the application context, which lives as long as the app
         private var instance: Engine? = null
 
-        @JvmStatic
         @Synchronized
         fun get(context: Context): Engine =
             instance ?: Engine(context.applicationContext).also { instance = it }
