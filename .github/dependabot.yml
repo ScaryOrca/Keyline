@@ -1,0 +1,25 @@
+# Once a month, a pull request with any new versions of the build tools and JUnit,
+# and one for the actions. The Build workflow runs on both.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    # Not the day they come out: a bad release is usually pulled within a week.
+    cooldown:
+      default-days: 7
+    # Together: a new Android plugin often needs a new Gradle.
+    groups:
+      gradle:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
