@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A keyboard, shown by some phones beside the language in the keyboard switcher.
+     Mid-grey, as it is drawn on light and dark backgrounds alike. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M3,6h18v12h-18z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF808488" />
+    <path
+        android:fillColor="#FF808488"
+        android:pathData="M5.8,8.6h2v2h-2z M9.3,8.6h2v2h-2z M12.8,8.6h2v2h-2z M16.2,8.6h2v2h-2z M5.8,11.4h2v2h-2z M9.3,11.4h2v2h-2z M12.8,11.4h2v2h-2z M16.2,11.4h2v2h-2z M8,14.4h8v1.6h-8z" />
+</vector>
