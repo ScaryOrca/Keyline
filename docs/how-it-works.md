@@ -1,0 +1,105 @@
+# How Keyline works
+
+## Decoding
+
+Each tap is just a position `x` along the strip. For a word `w` and taps
+`x1..xn`, Bayes' rule gives
+
+```
+P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
+```
+
+- **Touch model** (`engine/TouchModel.kt`): `P(x | letter)` is a Gaussian
+  centred on the letter's position plus a learned per-letter bias, with a
+  learned shared spread, mixed with a 2% uniform floor so one stray tap can't
+  veto a word. The order comes from projecting a staggered QWERTY onto one axis
+  (`engine/Layout.kt`); the letters are then spaced evenly in that order, as
+  Minuum did, so neighbours are 10/26 of a key apart and ambiguity is expected.
+  (Even spacing typed 1 to 2 points better in simulation than the raw stagger,
+  whose quarter-key gaps put some neighbours very close.)
+- **Language model** (`engine/LanguageModel.kt`): a 45k-word unigram prior
+  from a subtitle frequency list, mixed with the user's own word counts. On top
+  of it, word pairs from a sentence corpus (the 160 commonest followers of about
+  10k words), then the user's own word pairs, each Dirichlet-smoothed toward the
+  level below. On held-out sentences typed with simulated taps, the corpus pairs
+  lift top-1 from 84.9% to 89.5%.
+- **Search** (`engine/Decoder.kt`): each tap is scored against all 26 letters
+  once, then every word of the right length is a sum of table lookups.
+  Completions score longer words on their first `n` letters. An upper bound on
+  likelihood prunes most words before scoring. The literal string (the best
+  letter for each tap) is always offered.
+- **Slips**: one skipped letter (a word one longer than the taps) or one extra
+  tap (a word one shorter) is forgiven at a fixed cost (log −6), on the word's
+  best alignment, for 3 or more taps. In simulation with 15% of words slipped,
+  this lifts top-1 from 78% to 81% and top-3 from 88% to 93%, for 0.3 points
+  of top-1 on clean typing. Letters picked exactly are never treated as slips.
+- **Missed spaces**: for 4 or more taps, every split into two words is tried,
+  the second word in the context of the first, at a cost (log −4) for the
+  missing space. On held-out sentences this fixes half of simulated missed
+  spaces, and splits 1 in 2,000 ordinary words wrongly.
+- **Learning**: every accepted word updates word and bigram counts and, tap by
+  tap, the touch model's bias and spread. So the keyboard adapts to how you aim.
+  Password fields and fields that ask for no personalised learning (incognito
+  tabs in Chrome, Firefox and most other browsers set this) keep nothing at
+  all: no word or pair counts, no touch model changes, no taps kept in memory
+  for reopening words, and no recent emoji or skin tone saved. Suggestions there
+  still draw on what was learned elsewhere; nothing flows back.
+
+## Dictionary
+
+`app/src/main/assets/words.txt` is built by `tools/build_dict.py` from
+[FrequencyWords](https://github.com/hermitdave/FrequencyWords) `en_50k.txt`
+(OpenSubtitles 2018, content licensed CC-BY-SA-4.0). The script rebuilds
+contractions ("don't", "I'm") that the corpus splits apart; these are typed
+without the apostrophe. It also leaves out 21 common misspellings the subtitles
+carry ("untill", "realy", "wich"), so autocorrect fixes them.
+
+That list is lower-case, so `tools/build_capitals.py` then gives proper nouns
+their capitals from the Tatoeba sentences: a word written one capitalised way
+(London, Monday, English, TV) at least 90% of the time away from a sentence
+start becomes that form, 2,194 words in all. Words that are often common nouns
+(may, will, bill, polish, turkey) stay lower-case. Rebuild `bigrams.txt` after
+it, since that takes the dictionary's spelling. Typing a known word in another
+case still counts as the same word.
+
+The keyboard also learns capitals from you: a word of your own (or a rare one,
+past about the 10,000 commonest) that you capitalise with shift away from a
+sentence start is suggested with its capital from then on. Common words keep
+their form, so writing "Will" as a name once doesn't capitalise "will".
+
+## Word pairs
+
+`app/src/main/assets/bigrams.txt` is built by `tools/build_bigrams.py` from the
+English sentences of [Tatoeba](https://tatoeba.org), licensed
+[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Every 50th
+sentence is held out to test with
+(the simulator's `words.txt --sentences held_out.txt bigrams.txt`).
+
+## Emoji
+
+`app/src/main/assets/emoji.txt` is built from Unicode's
+[emoji-test.txt](https://unicode.org/Public/emoji/latest/emoji-test.txt) by
+`tools/build_emoji.py` (fully-qualified emoji, no skin-tone variants). Emoji the
+phone's fonts can't draw are hidden at run time.
+
+`app/src/main/assets/emoji_search.txt`, each emoji's name and keywords for
+search, is built by `tools/build_emoji_search.py` from the same CLDR annotations.
+
+`app/src/main/assets/emoji_keywords.txt`, the words that suggest emoji, is built
+by `tools/build_emoji_keywords.py` from the English
+[CLDR annotations](https://github.com/unicode-org/cldr-json) (Unicode License
+v3), with a short hand-picked list for the most common words.
+
+Hold a hand or person emoji for its six skin tones. The one picked is typed and
+becomes the tone for every emoji that takes one, in the picker and in
+suggestions. `tools/build_emoji.py` also writes `emoji_tones.txt`: each such
+emoji (332 in Emoji 18.0) and its five toned forms, one tone throughout.
+
+## Font
+
+The keyboard and its settings screen are set in
+[Host Grotesk](https://github.com/Element-Type/HostGrotesk), the variable
+release as is (82 KB): weight 400 for keys and suggestions, 350 for the full
+keyboard's letters, 600 for the best suggestion. Characters it lacks (emoji, the
+star, ✓) come from the system fonts, and if it can't be loaded the keyboard
+falls back to the system font.

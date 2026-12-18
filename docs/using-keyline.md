@@ -1,0 +1,97 @@
+# Using Keyline
+
+Settings mentioned here are in the Keyline app.
+
+## The strip
+
+- Tap roughly where the letters are. Space accepts the boxed word; tapping a
+  suggestion picks it. Drag the bar sideways to see more.
+- Hold, then slide, to pick one exact letter, for names and new words. Slide up
+  while holding to reach a row of numbers and punctuation. Its last option, ★,
+  opens the emoji picker.
+- Swipe left to delete a word, and hold there to keep deleting, faster the longer
+  you hold.
+- Swipe right for a space.
+- Swipe up for the full keyboard, and down on it to come back.
+- Swipe up and to the right for enter, if that is turned on.
+- Heading up shows a guide to where each swipe goes. Cyan runs along the line and
+  reaches the circle when letting go will act. The guide can be turned off.
+- Sliding back to the start before letting go cancels a swipe, and no letter is
+  typed. A word already deleted stays deleted.
+- Mid-word, shift cycles the word through as typed, Capitalized and UPPER.
+
+Compact mode hides the bottom row. Shift moves to the top left, backspace and
+enter to the top right, and space is a swipe. With the enter swipe on, the enter
+key goes too.
+
+## The full keyboard
+
+- It types the letters you press. The bar above offers completions, fixes and
+  next words.
+- The strip's swipes work here too, from any key: left deletes a word, right is
+  a space, and up-right is enter if that is on.
+- Hold a letter for its accents, or some symbols for their relatives ($ for € £ ¥,
+  - for – —). Words with accents aren't in the dictionary or learned yet.
+- The number row is off by default. Without it, the top row's letters show their
+  digit in the corner and offer it first when held.
+- Hold space a moment, then slide, to move the cursor. Letting go picks up the
+  word there to fix. This works on the symbol keyboard as well.
+- The comma key can be hidden, since the suggestion bar has one.
+
+Web address, email and password fields open on the full keyboard, with / or @
+next to space where it helps. Number, phone and date fields open on a number pad.
+
+### Autocorrect
+
+When the letters typed aren't a word and a likelier word is a slip away, the bar
+boxes that word, and space or punctuation types it. What you typed is the next
+suggestion, to keep it. Backspace straight after a correction takes it back, and
+space then keeps your spelling and learns it.
+
+Real words and single letters are left alone. Addresses, email, passwords and
+other fields that don't suit it are never corrected. On held-out sentences with a
+typo added to each word:
+
+| Typo | Fixed |
+|---|---|
+| Neighbouring key | 92% |
+| Two letters swapped | 92% |
+| Extra letter | 95% |
+| Doubled or undoubled letter | 94% |
+| Missed letter | 72% |
+
+It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
+
+## Suggestions
+
+- Straight after a word, the bar offers `, . ? ! :`, which go before the space.
+- Two spaces end a sentence. Tapping `?` or `!` then swaps out the period.
+- After a word and a space, the bar shows likely next words.
+- Backspace straight after a word brings its taps back, to choose again.
+- Hold a suggestion to forget it. It isn't suggested again until you write it out.
+- Words with an emoji (pizza, love, dog) offer it in the bar. Tapping it types the
+  word, a space and the emoji.
+
+## Emoji
+
+- Swipe sideways on the grid, or tap a tab, to change group. Recently used emoji
+  come first.
+- The magnifier searches names and keywords: "lau" finds the laughing faces. The
+  search key fills the grid with the results. ← or the phone's back button leaves
+  the search.
+- Hold a hand or a person for its skin tones. The one picked becomes the default
+  everywhere.
+
+## Clipboard
+
+- A copy is offered in the suggestion bar for a minute, as dots if a password
+  manager marked it sensitive. For the rest of the hour it fills the bar whenever
+  the bar would be empty, until it is pasted.
+- The bar above the symbols shows the latest copy. Tap it for the clipboard, where
+  a tap pastes, and holding then sliding pins or deletes.
+- Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
+  and copies made in a password field or incognito, are never kept.
+
+## Switching keyboards
+
+Hold the emoji key, or hold space on the strip.
