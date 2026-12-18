@@ -2,6 +2,12 @@ plugins {
     id("com.android.application")
 }
 
+/** The app's version, as major.minor or major.minor.patch: the one place to change it. */
+val appVersion = "0.1"
+
+/** The release key, if there is one to sign with (see docs/releasing.md). */
+val keystore: String? = System.getenv("KEYLINE_KEYSTORE")
+
 android {
     namespace = "com.keyline"
     compileSdk = 36
@@ -10,12 +16,24 @@ android {
         applicationId = "com.keyline"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        // 1.2.3 is 10203: Android only updates to a higher number.
+        versionCode = appVersion.split('.').map { it.toInt() }
+            .let { it[0] * 10_000 + it[1] * 100 + (it.getOrNull(2) ?: 0) }
+        versionName = appVersion
+    }
+
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("KEYLINE_KEYSTORE_PASSWORD")
+            keyAlias = "keyline"
+            keyPassword = storePassword
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") // without a key, the APK is unsigned
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
@@ -36,6 +54,11 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+}
+
+tasks.register("printVersion") {
+    val version = appVersion
+    doLast { println(version) }
 }
 
 // The simulated typist: ./gradlew -q simulate --args="app/src/main/assets/words.txt 0.4 3000"

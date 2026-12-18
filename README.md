@@ -89,6 +89,8 @@ noise of 0.4 of a key (one standard deviation).
 | `app/src/main/kotlin/com/keyline/ime` | The keyboard and the settings screen |
 | `tools` | The simulator, and the scripts that build the word lists and emoji data |
 
+[Releasing](docs/releasing.md) covers the signing key and making a release.
+
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The bundled data and font keep their
