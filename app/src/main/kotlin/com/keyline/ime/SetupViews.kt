@@ -268,9 +268,9 @@ internal class StripView(context: Context, palette: () -> SetupColors, font: Typ
     }
 }
 
-internal enum class Glyph { TAP, SPACE, HOLD, LEFT, BACK, REMOVE }
+internal enum class Glyph { TAP, SPACE, HOLD, LEFT, BACK, REMOVE, APPEARANCE, KEYBOARD, TYPING, BACKUP, ABOUT, NEXT }
 
-/** The line icons: the gestures', and buttons'. */
+/** The line icons: the gestures', buttons' and menu's. */
 @SuppressLint("ViewConstructor")
 internal class LineIcon(
     context: Context,
@@ -320,6 +320,36 @@ internal class LineIcon(
                 line(u, 9, 9, 25, 25)
                 line(u, 25, 9, 9, 25)
             }
+            Glyph.APPEARANCE -> { // a circle, half of it shaded
+                path.addCircle(17 * u, 17 * u, 12 * u, Path.Direction.CW)
+                line(u, 17, 5, 17, 29)
+                line(u, 17, 11, 27, 11)
+                line(u, 17, 17, 29, 17)
+                line(u, 17, 23, 27, 23)
+            }
+            Glyph.KEYBOARD -> {
+                path.addRect(4 * u, 9 * u, 30 * u, 26 * u, Path.Direction.CW)
+                for (x in 9..25 step 4) dot(canvas, x * u, 15 * u, 1.2f * u)
+                line(u, 11, 21, 23, 21)
+            }
+            Glyph.TYPING -> { // an A, checked
+                line(u, 4, 26, 11, 8, 18, 26)
+                line(u, 7, 20, 15, 20)
+                line(u, 21, 15, 24, 18, 30, 11)
+                line(u, 22, 26, 30, 26)
+            }
+            Glyph.BACKUP -> {
+                line(u, 11, 28, 11, 7)
+                line(u, 6, 12, 11, 7, 16, 12)
+                line(u, 23, 6, 23, 27)
+                line(u, 18, 22, 23, 27, 28, 22)
+            }
+            Glyph.ABOUT -> {
+                path.addCircle(17 * u, 17 * u, 12 * u, Path.Direction.CW)
+                dot(canvas, 17 * u, 11.5f * u, 1.3f * u)
+                line(u, 17, 16, 17, 23)
+            }
+            Glyph.NEXT -> line(u, 12, 7, 22, 17, 12, 27)
         }
         paint.style = Paint.Style.STROKE
         canvas.drawPath(path, paint)

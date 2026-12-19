@@ -1,6 +1,7 @@
 # Using Keyline
 
-Settings mentioned here are in the Keyline app.
+Settings mentioned here are in the Keyline app. Its main screen is a menu: Appearance,
+Keyboard, Typing, Backup, Gestures and About.
 
 ## The strip
 
@@ -88,16 +89,16 @@ than short ones. Tap what you typed to keep it: it is learned, and left alone af
 
 ## Text shortcuts
 
-Make shortcuts in the app, such as omw for "on my way", or @@ for your email
-address. When you type one, the bar offers its text next to the boxed word; tap it
-to put it in. Backspace straight after brings back what you typed. A shortcut can
-have letters, digits and marks, but no spaces, and is never autocorrected. On the
-strip, taps near its letters will do. Password fields don't offer them.
+Make shortcuts in the app, under Typing, such as omw for "on my way", or @@ for your
+email address. When you type one, the bar offers its text next to the boxed word;
+tap it to put it in. Backspace straight after brings back what you typed. A shortcut
+can have letters, digits and marks, but no spaces, and is never autocorrected. On
+the strip, taps near its letters will do. Password fields don't offer them.
 
 ## Your words
 
-Words you write that aren't in the dictionary are added to it. Your words, in the
-app, lists them with how often you've used each, to remove any typos. It also lists
+Words you write that aren't in the dictionary are added to it. Your words, under
+Typing, lists them with how often you've used each, to remove any typos. It also lists
 the dictionary's words you have told Keyline to forget, to allow them again.
 
 ## Emoji
@@ -120,19 +121,19 @@ the dictionary's words you have told Keyline to forget, to allow them again.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
   and copies made in a password field or incognito, are never kept.
 
-## Look and feel
+## Appearance and vibration
 
 - Themes: Follow phone (Light or Dark, with the phone), Light, Dark, Black for OLED
   screens, Midnight, and Wallpaper, which takes its colors from your wallpaper and
   needs Android 12 or newer.
 - Every theme but Wallpaper has a choice of six accent colors.
 - Key height has four steps, for the strip and the keys alike.
-- Vibration can be off, as the phone's own settings have it, or always light or
+- Vibration, under Keyboard, can be off, the phone's default, or always light or
   strong.
 
 ## Moving to another phone
 
-Export, in the app, saves your learned words, shortcuts, how you tap, settings and
+Export, under Backup, saves your learned words, shortcuts, how you tap, settings and
 recent emoji to a text file, and pinned clips if you tick the box. Import, on the other
 phone or after reinstalling, replaces what is there with the file's contents;
 shortcuts and pinned clips are added to the ones already there, and a shortcut
