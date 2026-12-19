@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class LetterCaseTest {
+class TypedWordTest {
     private fun capitals(word: String) = word.map { it.isUpperCase() }
 
     private fun caseOf(word: String, locked: Boolean = false) = caseOf(capitals(word), locked)
@@ -32,5 +32,22 @@ class LetterCaseTest {
     fun capitalsGoOnTheirOwnLetters() {
         assertEquals("McDonald", withCapitals("mcdonald", capitals("McDonald")))
         assertEquals("hello", withCapitals("hello", emptyList()))
+    }
+
+    @Test
+    fun apostrophesGoBackWhereTheyWere() {
+        for (word in listOf("don't", "y'all", "dogs'", "fo'c's'le", "rock'n'roll", "a''b", "hello")) {
+            assertEquals(word, withApostrophes(word.replace("'", ""), apostrophesOf(word)))
+        }
+    }
+
+    @Test
+    fun possessivesAreLearnedWithoutTheirEnding() {
+        val known = setOf("it's", "McDonald's")
+        fun learned(word: String) = withoutPossessive(word, known::contains)
+        assertEquals("dog", learned("dog's"))
+        assertEquals("dogs", learned("dogs'"))
+        assertEquals("NASA", learned("NASA'S"))
+        for (word in listOf("it's", "McDonald's", "dogs", "don't", "y'all", "s", "bus")) assertEquals(word, learned(word))
     }
 }

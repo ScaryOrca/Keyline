@@ -28,6 +28,7 @@ key goes too.
 
 - It types the letters you press. The bar above offers completions, fixes and
   next words.
+- An apostrophe carries the word on: "don't" and "dog's" are typed as one word.
 - Shift is for the next letter, mid-word too. Tap it twice for caps lock. A word
   with capitals inside, like McDonald, is never autocorrected.
 - The strip's swipes work here too, from any key: left deletes a word, right is
@@ -49,6 +50,9 @@ When the letters typed aren't a word and a likelier word is a slip away, the bar
 boxes that word, and space or punctuation types it. What you typed is the next
 suggestion, to keep it. Backspace straight after a correction takes it back, and
 space then keeps your spelling and learns it.
+
+It adds missed apostrophes: "dont" becomes don't and "im" I'm. "its", "were" and
+"ill" are words too, so they stay as typed.
 
 It also gives names their capitals: "github" becomes GitHub, "london" London and
 "i" I. Names that are everyday words too, like Brave, stay as typed.

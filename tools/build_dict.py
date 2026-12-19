@@ -55,6 +55,15 @@ MISSPELLINGS = {
     "sargent", "thankyou", "tommorow", "untill", "wich", "wont", "wouldnt",
 }
 
+# Contractions without their apostrophe, likewise. Not those that are words of
+# their own, such as "its", "were", "ill", "lets" and "shed".
+NO_APOSTROPHE = {
+    "aint", "arent", "cant", "couldnt", "didnt", "doesnt", "dont", "havent",
+    "hes", "im", "isnt", "ive", "shes", "thats", "theres", "theyre",
+    "wasnt", "weve", "whats", "wheres", "whos", "youd", "youll", "youre",
+    "youve",
+}
+
 # Lower-case corpus words that should be shown capitalized.
 CAPITALIZED = {"i": "I"}
 
@@ -67,7 +76,7 @@ def main(src, dst):
             if len(parts) != 2:
                 continue
             word, count = parts[0], int(parts[1])
-            if word in MISSPELLINGS:
+            if word in MISSPELLINGS or word in NO_APOSTROPHE:
                 continue
             counts[word] = counts.get(word, 0) + count
 

@@ -339,12 +339,14 @@ class Decoder(
         /**
          * What space should type instead of the letters pressed, for autocorrect on the
          * full keyboard: the best whole word, if the letters aren't a word themselves
-         * and it's likelier than them as typed. Null to keep them.
+         * and it's likelier than them as typed. A word of exactly those letters, but for
+         * an apostrophe ("im" for "I'm"), comes before any other. Null to keep them.
          */
         fun autocorrection(r: Result): Candidate? {
             // No literal candidate means the letters are a word: keep them.
             val literal = r.words.firstOrNull { it.kind == Kind.LITERAL } ?: return null
-            val word = r.words.firstOrNull { it.kind == Kind.WORD || it.kind == Kind.SPLIT } ?: return null
+            val word = r.words.firstOrNull { it.kind == Kind.WORD && it.word.replace("'", "").equals(r.literal, true) }
+                ?: r.words.firstOrNull { it.kind == Kind.WORD || it.kind == Kind.SPLIT } ?: return null
             if (literal.word != r.literal) return null
             if (r.literal.length < 2) return null // "u" or "x" is meant as typed
             return word.takeIf { it.score > literal.score }

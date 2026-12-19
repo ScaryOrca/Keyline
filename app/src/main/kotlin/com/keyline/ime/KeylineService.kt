@@ -49,6 +49,9 @@ class KeylineService :
     /** Which of the [taps] were typed as capitals: each letter's own on the full keyboard, else only the first's. */
     private val capitals = ArrayList<Boolean>()
 
+    /** Where the word being typed has apostrophes, as how many of the [taps] come before each; only on the full keyboard. */
+    private val apostrophes = ArrayList<Int>()
+
     /** The word before the one being typed, fixed at its first tap. */
     private var prevWord: String? = null
 
@@ -118,6 +121,7 @@ class KeylineService :
         val prev: String?,
         val taps: List<Decoder.Tap>,
         val capitals: List<Boolean>,
+        val apostrophes: List<Int>,
         val shift: Int,
         val learned: Boolean,
         /** It was an autocorrection of what was typed. */
@@ -348,6 +352,8 @@ class KeylineService :
         }
         capitals.clear()
         word.filter { Layout.index(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
+        apostrophes.clear()
+        apostrophes += apostrophesOf(word)
         // Lower case if that loses nothing; "GitHub" stays as it is.
         resumedWord = if (wordShift == KeylineView.SHIFT_ONCE && !hasInnerCapitals(capitals)) word.lowercase() else word
         if (shift != KeylineView.SHIFT_LOCK) setShift(KeylineView.SHIFT_OFF)
@@ -474,7 +480,7 @@ class KeylineService :
         }
         capitals += shift != KeylineView.SHIFT_OFF && (taps.isEmpty() || tap.near)
         taps += tap
-        if (typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
+        if (typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK) else apostrophes.clear()
         if (shift == KeylineView.SHIFT_ONCE) setShift(KeylineView.SHIFT_OFF) // for one letter
         resumedWord = null
         forgetLastEdit()
@@ -488,18 +494,14 @@ class KeylineService :
      * A letter from the full keyboard. It joins the word being typed, as a letter
      * picked exactly, so the bar can offer completions and fixes; space keeps what
      * was typed. It is typed as is in password fields, after other letters or
-     * digits that aren't part of a word in progress ("abc1d"), and if it doesn't
-     * fit the word: its case is at odds with one not typed on these keys, whose
-     * letters share theirs, or see [resumeOnKeys].
+     * digits that aren't part of a word in progress ("abc1d"), and if its case is
+     * at odds with a word not typed on these keys, whose letters share one.
      */
     override fun onKeyLetter(letter: Char) {
         noteOwnEdit()
         val capital = shift != KeylineView.SHIFT_OFF
-        val fits = if (resumedWord != null) {
-            resumeOnKeys()
-        } else {
-            taps.isEmpty() || typedOnKeys() || capital == (wordShift == KeylineView.SHIFT_LOCK)
-        }
+        resumeOnKeys()
+        val fits = taps.isEmpty() || typedOnKeys() || capital == (wordShift == KeylineView.SHIFT_LOCK)
         val full = taps.size >= Decoder.MAX_TAPS // too long to decode: the rest as is
         if (!field.isPassword && fits && !full && (taps.isNotEmpty() || !wordCharBeforeCursor())) {
             addTap(Decoder.Tap.key(letter - 'a'))
@@ -510,16 +512,28 @@ class KeylineService :
     }
 
     /**
-     * Takes a reopened word's letters as typed on these keys, so that a letter more
-     * only adds to it: its own taps may be read as another word. False if that
-     * would lose something, as the apostrophe of "don't".
+     * Takes the letters of the word reopened, if one is, as typed on these keys, so
+     * that a letter more only adds to it: its own taps may be read as another word.
      */
-    private fun resumeOnKeys(): Boolean {
-        val word = resumedWord ?: return false
-        if (word.length != capitals.size) return false
+    private fun resumeOnKeys() {
+        val word = resumedWord ?: return
         taps.clear()
-        word.mapTo(taps) { Decoder.Tap.key(Layout.index(it)) }
+        LanguageModel.keyOf(word)?.mapTo(taps) { Decoder.Tap.key(it.toInt()) }
         tapsRebuilt = true
+    }
+
+    /**
+     * An apostrophe in a word typed on the full keyboard, which carries on: "don't".
+     * False if there is no such word.
+     */
+    private fun addApostrophe(): Boolean {
+        if (taps.isEmpty() || view?.isFull != true) return false
+        resumeOnKeys()
+        if (!typedOnKeys()) return false
+        apostrophes += taps.size
+        resumedWord = null
+        forgetLastEdit()
+        refresh()
         return true
     }
 
@@ -563,6 +577,7 @@ class KeylineService :
     override fun onText(text: String) {
         noteOwnEdit()
         val ic = currentInputConnection ?: return
+        if (text == "'" && addApostrophe()) return
         // In addresses, a mark never brings a space ("www.example.com", "a@b.org").
         val endsWord = !field.exact && text.length == 1 && text in SENTENCE_PUNCTUATION
         // Mid-word, sentence punctuation ends the word ("word, "); other marks join it ("well-").
@@ -619,11 +634,15 @@ class KeylineService :
         noteOwnEdit()
         val ic = currentInputConnection ?: return
         if (taps.isNotEmpty()) {
-            taps.removeAt(taps.lastIndex)
-            capitals.removeAt(capitals.lastIndex)
-            if (resumedWord == null && typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
+            if (apostrophes.lastOrNull() == taps.size) {
+                apostrophes.removeAt(apostrophes.lastIndex)
+            } else {
+                taps.removeAt(taps.lastIndex)
+                capitals.removeAt(capitals.lastIndex)
+                if (resumedWord == null && typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
+            }
             // A reopened word loses its last letter, as written, not re-read from its taps.
-            val left = resumedWord?.dropLast(1)?.trimEnd('\'')
+            val left = resumedWord?.dropLast(1)
             if (taps.isEmpty() || left?.isEmpty() == true) {
                 ic.commitText("", 1) // clears the composing text
                 restoreShiftBeforeWord()
@@ -655,6 +674,8 @@ class KeylineService :
         taps += commit.taps
         capitals.clear()
         capitals += commit.capitals
+        apostrophes.clear()
+        apostrophes += commit.apostrophes
         prevWord = commit.prev
         wordShift = commit.shift
         // An autocorrection taken back: what was typed, as typed, the correction offered second.
@@ -874,26 +895,37 @@ class KeylineService :
         val exact = taps.all { it.isExact }
         val ownCapitals = exact && hasInnerCapitals(capitals)
         val correctable = autocorrect && resumedWord == null && typedOnKeys() && !ownCapitals
-        val spelled = if (correctable) ownSpelling(decoder.languageModel, result.literal) else null
-        val fix = if (correctable && !keepTyped) Decoder.autocorrection(result)?.word ?: spelled else null
+        val literal = withApostrophes(if (ownCapitals) withCapitals(result.literal, capitals) else result.literal, apostrophes)
+        val spelled = when {
+            !correctable -> null
+            apostrophes.isEmpty() -> ownSpelling(decoder.languageModel, literal)
+            else -> withApostropheFixed(decoder, result, literal)
+        }
+        val slip = if (apostrophes.isEmpty()) Decoder.autocorrection(result)?.word else null
+        val fix = if (correctable && !keepTyped) slip ?: spelled else null
         // Letters all picked exactly (the full keyboard, the magnifier) stay as
         // typed; the bar still offers completions and fixes.
         val first = resumedWord ?: fix
-            ?: result.literal.takeIf { it.isNotEmpty() && exact }
-                ?.let { if (ownCapitals) withCapitals(it, capitals) else it }
-        val words = suggestionsFor(result, first)
+            ?: literal.takeIf { it.isNotEmpty() && exact }
+        var words = suggestionsFor(result, first)
+        // After "don'", "don't" before the rest; and not the letters without the apostrophe.
+        if (apostrophes.isNotEmpty()) {
+            words = words.take(1) + words.drop(1).filter { it != result.literal }
+                .sortedByDescending { it.startsWith(literal, ignoreCase = true) }
+        }
         val emoji = if (field.exact) emptyList() else emojiFor(words[0])
         // At a sentence start "london" is already London: nothing to take back.
-        if (fix != null && applyCase(fix, wordShift) != applyCase(result.literal, wordShift)) typed = result.literal
+        if (fix != null && applyCase(fix, wordShift) != applyCase(literal, wordShift)) typed = literal
         return buildList {
             add(Slot(words[0]))
             // The letters as typed right after an autocorrection of them, so a tap keeps them.
             typed?.let { add(Slot(it)) }
             // Capitals taken back by backspace: still offered.
-            if (keepTyped && spelled != null) add(Slot(spelled))
+            val offered = spelled.takeIf { keepTyped }
+            offered?.let { add(Slot(it)) }
             // The first emoji near the front, to show without scrolling, the others at the end.
             emoji.take(1).mapTo(this) { Slot(it, isEmoji = true) }
-            words.drop(1).filter { it != typed }.mapTo(this) { Slot(it) }
+            words.drop(1).filter { it != typed && it != offered }.mapTo(this) { Slot(it) }
             emoji.drop(1).mapTo(this) { Slot(it, isEmoji = true) }
         }
     }
@@ -902,6 +934,26 @@ class KeylineService :
     private fun ownSpelling(words: LanguageModel, word: String): String? {
         val i = words.find(word)
         return if (i < 0 || words.isBlocked(i)) null else words.word(i).takeIf { it != word }
+    }
+
+    /**
+     * What a word typed as [typed], apostrophe and all, was likely meant as, if not
+     * that: the same ending on a word with its own slip or capitals ("wuoldn't",
+     * "john's"). Null to keep it, as for "don'", which may become "don't".
+     */
+    private fun withApostropheFixed(decoder: Decoder, result: Decoder.Result, typed: String): String? {
+        val words = decoder.languageModel
+        ownSpelling(words, typed)?.let { return it }
+        if (words.find(typed) >= 0) return null
+        if ((result.words + result.completions).any { it.word.startsWith(typed, ignoreCase = true) }) return null
+        val ending = typed.substring(typed.lastIndexOf('\''))
+        fun fits(word: String) = ' ' !in word && word.endsWith(ending) && word.count { it == '\'' } == apostrophes.size
+        Decoder.autocorrection(result)?.word?.takeIf(::fits)?.let { return it }
+        // Possessives, and a closing quote, go on any word.
+        if (apostrophes.size > 1 || ending !in listOf("'", "'s")) return null
+        val start = decoder.decode(taps.take(apostrophes[0]), prevWord, 6, 0)
+        val word = Decoder.autocorrection(start)?.word ?: ownSpelling(words, start.literal)
+        return word?.takeIf { ' ' !in it && '\'' !in it }?.plus(ending)
     }
 
     /** Emoji for a word, in the user's chosen skin tone. */
@@ -943,7 +995,7 @@ class KeylineService :
         if (!tapsRebuilt && !field.incognito) tapHistory[word.lowercase()] = taps.toList()
         lastCommit = if (addSpace) {
             Commit(
-                text, word, prevWord, taps.toList(), capitals.toList(), wordShift, learned,
+                text, word, prevWord, taps.toList(), capitals.toList(), apostrophes.toList(), wordShift, learned,
                 corrected = typed != null && word != typed,
             )
         } else {
@@ -962,8 +1014,9 @@ class KeylineService :
         val decoder = engine.decoder ?: return false
         val learned = learnWords(decoder.languageModel, word, prevWord)
         // A name capitalized by hand mid-sentence keeps its capital from now on.
-        if (wordCapitalizedByUser && wordShift == KeylineView.SHIFT_ONCE && ' ' !in word && word == word.lowercase()) {
-            decoder.languageModel.setForm(applyCase(word, KeylineView.SHIFT_ONCE))
+        val name = withoutPossessive(word, decoder.languageModel::contains)
+        if (wordCapitalizedByUser && wordShift == KeylineView.SHIFT_ONCE && ' ' !in name && name == name.lowercase()) {
+            decoder.languageModel.setForm(applyCase(name, KeylineView.SHIFT_ONCE))
         }
         val key = LanguageModel.keyOf(word)
         if (key != null && key.size == taps.size && !tapsRebuilt) {
@@ -988,7 +1041,7 @@ class KeylineService :
             engine.noteChange()
         }
         // Backspace straight after takes the whole word back out (no taps to reopen).
-        lastCommit = Commit(text, word, prev, emptyList(), emptyList(), shift, learned, corrected = false)
+        lastCommit = Commit(text, word, prev, emptyList(), emptyList(), emptyList(), shift, learned, corrected = false)
         lastSpaceTime = System.currentTimeMillis()
         periodJustAdded = false
         refresh()
@@ -1009,6 +1062,7 @@ class KeylineService :
     private fun resetWord() {
         taps.clear()
         capitals.clear()
+        apostrophes.clear()
         resumedWord = null
         tapsRebuilt = false
         prevWord = null
@@ -1091,7 +1145,7 @@ class KeylineService :
          * second after the first.
          */
         fun learnWords(words: LanguageModel, text: String, prev: String?): Boolean {
-            if (' ' !in text) return words.learn(text, prev)
+            if (' ' !in text) return words.learn(withoutPossessive(text, words::contains), prev)
             val first = text.substringBefore(' ')
             val a = words.learn(first, prev)
             val b = words.learn(text.substringAfter(' '), first)
@@ -1101,7 +1155,7 @@ class KeylineService :
         /** Takes back [learnWords]. */
         fun unlearnWords(words: LanguageModel, text: String, prev: String?) {
             val first = text.substringBefore(' ')
-            words.unlearn(first, prev)
+            words.unlearn(withoutPossessive(first, words::contains), prev)
             if (' ' in text) words.unlearn(text.substringAfter(' '), first)
         }
 

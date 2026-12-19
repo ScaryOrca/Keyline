@@ -238,6 +238,26 @@ class DecoderTest {
     }
 
     @Test
+    fun autocorrectAddsAMissedApostrophe() {
+        for (w in listOf("don't", "didn't", "isn't", "can't", "won't", "I'm", "I've", "you're", "that's")) {
+            assertEquals(w, corrected(w.replace("'", "").lowercase()))
+        }
+        for (w in listOf("its", "were", "well", "ill", "lets", "wed", "shed")) assertEquals(w, corrected(w))
+    }
+
+    /** Whatever came before: "that im" is not "that in". */
+    @Test
+    fun autocorrectPrefersAMissedApostropheToASlip() {
+        loadPairs()
+        for (prev in listOf(null, "and", "that", "if", "what", "when", "but", "think")) {
+            for (w in listOf("I'm", "you'd", "can't", "what's", "don't")) {
+                val keys = letters(w).map(Tap::key)
+                assertEquals("after $prev", w, Decoder.autocorrection(decoder.decode(keys, prev, 6, 4))?.word)
+            }
+        }
+    }
+
+    @Test
     fun autocorrectKeepsRealWords() {
         for (w in listOf("fir", "the", "cat")) assertEquals(w, corrected(w))
     }
