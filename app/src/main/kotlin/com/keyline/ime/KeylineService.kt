@@ -46,10 +46,13 @@ class KeylineService :
 
     private val taps = ArrayList<Decoder.Tap>()
 
+    /** Which of the [taps] were typed as capitals: each letter's own on the full keyboard, else only the first's. */
+    private val capitals = ArrayList<Boolean>()
+
     /** The word before the one being typed, fixed at its first tap. */
     private var prevWord: String? = null
 
-    /** Case for the word being typed, fixed at its first tap. */
+    /** Case for the word being typed: fixed at its first tap, or on the full keyboard by its [capitals]. */
     private var wordShift = KeylineView.SHIFT_OFF
 
     /**
@@ -114,6 +117,7 @@ class KeylineService :
         val word: String,
         val prev: String?,
         val taps: List<Decoder.Tap>,
+        val capitals: List<Boolean>,
         val shift: Int,
         val learned: Boolean,
         /** It was an autocorrection of what was typed. */
@@ -342,7 +346,10 @@ class KeylineService :
             word[0].isUpperCase() -> KeylineView.SHIFT_ONCE
             else -> KeylineView.SHIFT_OFF
         }
-        resumedWord = if (wordShift == KeylineView.SHIFT_ONCE) word.lowercase() else word
+        capitals.clear()
+        word.filter { Layout.index(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
+        // Lower case if that loses nothing; "GitHub" stays as it is.
+        resumedWord = if (wordShift == KeylineView.SHIFT_ONCE && !hasInnerCapitals(capitals)) word.lowercase() else word
         if (shift != KeylineView.SHIFT_LOCK) setShift(KeylineView.SHIFT_OFF)
         forgetLastEdit()
         ic.setComposingRegion(cursor - word.length, cursor)
@@ -464,31 +471,56 @@ class KeylineService :
             shiftBeforeWord = ShiftState(shift, shiftByUser)
             wordShift = shift
             wordCapitalizedByUser = shift == KeylineView.SHIFT_ONCE && shiftByUser && !capsModeHere()
-            if (shift == KeylineView.SHIFT_ONCE) setShift(KeylineView.SHIFT_OFF)
         }
+        capitals += shift != KeylineView.SHIFT_OFF && (taps.isEmpty() || tap.near)
         taps += tap
+        if (typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
+        if (shift == KeylineView.SHIFT_ONCE) setShift(KeylineView.SHIFT_OFF) // for one letter
         resumedWord = null
         forgetLastEdit()
         refresh()
     }
 
+    /** Whether all of the word being typed is from the full keyboard, so that each letter has its own case. */
+    private fun typedOnKeys() = taps.all { it.near }
+
     /**
      * A letter from the full keyboard. It joins the word being typed, as a letter
      * picked exactly, so the bar can offer completions and fixes; space keeps what
      * was typed. It is typed as is in password fields, after other letters or
-     * digits that aren't part of a word in progress ("abc1d"), and for a capital
-     * in the middle of a word ("McD").
+     * digits that aren't part of a word in progress ("abc1d"), and if it doesn't
+     * fit the word: its case is at odds with one not typed on these keys, whose
+     * letters share theirs, or see [resumeOnKeys].
      */
     override fun onKeyLetter(letter: Char) {
         noteOwnEdit()
-        val midWordCapital = taps.isNotEmpty() && shift == KeylineView.SHIFT_ONCE
+        val capital = shift != KeylineView.SHIFT_OFF
+        val fits = if (resumedWord != null) {
+            resumeOnKeys()
+        } else {
+            taps.isEmpty() || typedOnKeys() || capital == (wordShift == KeylineView.SHIFT_LOCK)
+        }
         val full = taps.size >= Decoder.MAX_TAPS // too long to decode: the rest as is
-        if (!field.isPassword && !midWordCapital && !full && (taps.isNotEmpty() || !wordCharBeforeCursor())) {
+        if (!field.isPassword && fits && !full && (taps.isNotEmpty() || !wordCharBeforeCursor())) {
             addTap(Decoder.Tap.key(letter - 'a'))
             return
         }
         forgetLastEdit()
-        commitLiteral(if (shift != KeylineView.SHIFT_OFF) letter.uppercase() else letter.toString())
+        commitLiteral(if (capital) letter.uppercase() else letter.toString())
+    }
+
+    /**
+     * Takes a reopened word's letters as typed on these keys, so that a letter more
+     * only adds to it: its own taps may be read as another word. False if that
+     * would lose something, as the apostrophe of "don't".
+     */
+    private fun resumeOnKeys(): Boolean {
+        val word = resumedWord ?: return false
+        if (word.length != capitals.size) return false
+        taps.clear()
+        word.mapTo(taps) { Decoder.Tap.key(Layout.index(it)) }
+        tapsRebuilt = true
+        return true
     }
 
     /** Whether a letter, digit or apostrophe is just before the cursor. */
@@ -588,6 +620,8 @@ class KeylineService :
         val ic = currentInputConnection ?: return
         if (taps.isNotEmpty()) {
             taps.removeAt(taps.lastIndex)
+            capitals.removeAt(capitals.lastIndex)
+            if (resumedWord == null && typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
             // A reopened word loses its last letter, as written, not re-read from its taps.
             val left = resumedWord?.dropLast(1)?.trimEnd('\'')
             if (taps.isEmpty() || left?.isEmpty() == true) {
@@ -619,6 +653,8 @@ class KeylineService :
         if (commit.learned) engine.decoder?.let { unlearnWords(it.languageModel, commit.word, commit.prev) }
         taps.clear()
         taps += commit.taps
+        capitals.clear()
+        capitals += commit.capitals
         prevWord = commit.prev
         wordShift = commit.shift
         // An autocorrection taken back: what was typed, as typed, the correction offered second.
@@ -649,9 +685,13 @@ class KeylineService :
 
     override fun onShift() {
         val double = view?.isDoubleShiftTap() == true
-        // Mid-word, shift cycles the case of that word: as typed, Capitalized, UPPER.
-        if (taps.isNotEmpty()) {
+        // Mid-word on the strip, shift cycles the case of that word: as typed, Capitalized,
+        // UPPER. On the full keyboard it is for the next letter, as at any other time.
+        if (taps.isNotEmpty() && view?.isFull != true) {
             wordShift = (wordShift + 1) % 3
+            for (i in capitals.indices) {
+                capitals[i] = wordShift == KeylineView.SHIFT_LOCK || (wordShift == KeylineView.SHIFT_ONCE && i == 0)
+            }
             wordCapitalizedByUser = wordShift == KeylineView.SHIFT_ONCE && prevWord != null
             refresh()
             return
@@ -830,13 +870,17 @@ class KeylineService :
         val result = decoder.decode(taps, prevWord, 6, 4)
         // Autocorrect: the full keyboard's letters, not a word, likely meant as one, or
         // a word with capitals of its own ("github", "london").
-        val correctable = autocorrect && resumedWord == null && taps.all { it.near }
+        // Not if it has capitals inside: those were put there on purpose.
+        val exact = taps.all { it.isExact }
+        val ownCapitals = exact && hasInnerCapitals(capitals)
+        val correctable = autocorrect && resumedWord == null && typedOnKeys() && !ownCapitals
         val spelled = if (correctable) ownSpelling(decoder.languageModel, result.literal) else null
         val fix = if (correctable && !keepTyped) Decoder.autocorrection(result)?.word ?: spelled else null
         // Letters all picked exactly (the full keyboard, the magnifier) stay as
         // typed; the bar still offers completions and fixes.
         val first = resumedWord ?: fix
-            ?: result.literal.takeIf { it.isNotEmpty() && taps.all { tap -> tap.isExact } }
+            ?: result.literal.takeIf { it.isNotEmpty() && exact }
+                ?.let { if (ownCapitals) withCapitals(it, capitals) else it }
         val words = suggestionsFor(result, first)
         val emoji = if (field.exact) emptyList() else emojiFor(words[0])
         // At a sentence start "london" is already London: nothing to take back.
@@ -898,7 +942,10 @@ class KeylineService :
         val learned = field.learning && word != resumedWord && learn(word)
         if (!tapsRebuilt && !field.incognito) tapHistory[word.lowercase()] = taps.toList()
         lastCommit = if (addSpace) {
-            Commit(text, word, prevWord, taps.toList(), wordShift, learned, corrected = typed != null && word != typed)
+            Commit(
+                text, word, prevWord, taps.toList(), capitals.toList(), wordShift, learned,
+                corrected = typed != null && word != typed,
+            )
         } else {
             null
         }
@@ -941,7 +988,7 @@ class KeylineService :
             engine.noteChange()
         }
         // Backspace straight after takes the whole word back out (no taps to reopen).
-        lastCommit = Commit(text, word, prev, emptyList(), shift, learned, corrected = false)
+        lastCommit = Commit(text, word, prev, emptyList(), emptyList(), shift, learned, corrected = false)
         lastSpaceTime = System.currentTimeMillis()
         periodJustAdded = false
         refresh()
@@ -961,6 +1008,7 @@ class KeylineService :
 
     private fun resetWord() {
         taps.clear()
+        capitals.clear()
         resumedWord = null
         tapsRebuilt = false
         prevWord = null

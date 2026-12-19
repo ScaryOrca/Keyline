@@ -283,6 +283,9 @@ internal class KeylineView(context: Context) : View(context) {
 
     val isDark get() = colors.isDark
 
+    /** The full keyboard is showing, or is under symbols or emoji. */
+    val isFull get() = base == BASE_FULL
+
     private val fade = ColorFade()
 
     /** Fades to the theme now chosen. Calls [onFrame] for each step, for what is around the keyboard. */

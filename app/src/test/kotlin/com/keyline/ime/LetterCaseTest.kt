@@ -1,0 +1,36 @@
+package com.keyline.ime
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LetterCaseTest {
+    private fun capitals(word: String) = word.map { it.isUpperCase() }
+
+    private fun caseOf(word: String, locked: Boolean = false) = caseOf(capitals(word), locked)
+
+    @Test
+    fun caseOfTheWholeWord() {
+        assertEquals(KeylineView.SHIFT_OFF, caseOf(""))
+        assertEquals(KeylineView.SHIFT_OFF, caseOf("hello"))
+        assertEquals(KeylineView.SHIFT_ONCE, caseOf("Hello"))
+        assertEquals(KeylineView.SHIFT_LOCK, caseOf("HELLO"))
+        assertEquals(KeylineView.SHIFT_ONCE, caseOf("H"))
+        assertEquals(KeylineView.SHIFT_LOCK, caseOf("H", locked = true))
+        assertEquals(KeylineView.SHIFT_ONCE, caseOf("McD"))
+        assertEquals(KeylineView.SHIFT_OFF, caseOf("iP"))
+    }
+
+    @Test
+    fun innerCapitals() {
+        for (word in listOf("McD", "iP", "HEllo", "heLLO")) assertTrue(word, hasInnerCapitals(capitals(word)))
+        for (word in listOf("", "h", "H", "hello", "Hello", "HELLO")) assertFalse(word, hasInnerCapitals(capitals(word)))
+    }
+
+    @Test
+    fun capitalsGoOnTheirOwnLetters() {
+        assertEquals("McDonald", withCapitals("mcdonald", capitals("McDonald")))
+        assertEquals("hello", withCapitals("hello", emptyList()))
+    }
+}

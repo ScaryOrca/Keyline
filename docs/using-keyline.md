@@ -28,6 +28,8 @@ key goes too.
 
 - It types the letters you press. The bar above offers completions, fixes and
   next words.
+- Shift is for the next letter, mid-word too. Tap it twice for caps lock. A word
+  with capitals inside, like McDonald, is never autocorrected.
 - The strip's swipes work here too, from any key: left deletes a word, right is
   a space, and up-right is enter if that is on.
 - Hold a letter for its accents, or some symbols for their relatives ($ for € £ ¥,
