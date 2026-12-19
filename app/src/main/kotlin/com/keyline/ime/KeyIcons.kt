@@ -196,6 +196,19 @@ internal class KeyIcons(private val pen: Pen) {
         stroke.strokeJoin = Paint.Join.MITER
     }
 
+    /** An arrow turning back, [s] its half size. */
+    fun undo(c: Canvas, x: Float, y: Float, s: Float) {
+        path.reset()
+        path.moveTo(x - 0.45f * s, y - 0.9f * s)
+        path.lineTo(x - s, y - 0.35f * s)
+        path.lineTo(x - 0.45f * s, y + 0.2f * s)
+        path.moveTo(x - s, y - 0.35f * s)
+        path.lineTo(x + 0.4f * s, y - 0.35f * s)
+        path.arcTo(x - 0.2f * s, y - 0.35f * s, x + s, y + 0.85f * s, -90f, 180f, false)
+        path.lineTo(x - 0.4f * s, y + 0.85f * s)
+        c.drawPath(path, stroke)
+    }
+
     /** A pushpin, [s] its half size: a head, a collar and the point. */
     fun pin(c: Canvas, x: Float, y: Float, s: Float) {
         path.reset()

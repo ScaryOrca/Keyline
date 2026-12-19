@@ -29,8 +29,10 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
     /** Narrowest an item may be: the bar's width over this. */
     private var slots = 3
 
-    /** The item that is the clipboard's copy, drawn with its icon, or -1. */
-    private var clip = -1
+    /** What the first item is, if not a word to type: a copy to paste, or text deleted to put back. */
+    enum class Icon { CLIPBOARD, UNDO }
+
+    private var icon: Icon? = null
 
     /** Each item's span along the bar, from its start, and their whole width. */
     private var starts = FloatArray(0)
@@ -40,11 +42,11 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
     val maxScroll get() = max(0f, width - area.width())
 
     /** See [KeylineView.setSuggestions]. */
-    fun show(items: Array<String>, highlight: Int, slots: Int, clip: Int) {
+    fun show(items: Array<String>, highlight: Int, slots: Int, icon: Icon?) {
         this.items = items.clone()
         this.highlighted = highlight
         this.slots = max(1, slots)
-        this.clip = clip
+        this.icon = icon
         scroll.reset()
         layout()
         view.invalidate()
@@ -61,7 +63,7 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
         val widths = FloatArray(n) { i ->
             if (items[i].isEmpty()) return@FloatArray 0f
             paint.typeface = if (i == highlighted) pen.medium else pen.regular
-            max(room / slots, paint.measureText(items[i]) + pen.dp(28) + if (i == clip) pen.dp(26) else 0f)
+            max(room / slots, paint.measureText(items[i]) + pen.dp(28) + if (i == 0 && icon != null) pen.dp(26) else 0f)
         }
         paint.typeface = pen.regular
         // Share out any room left, so a short list still fills the bar.
@@ -118,14 +120,19 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
         } else {
             paint.color = if (slots > 3) colors.text else colors.textDim
         }
-        if (i == clip) {
-            // A copy to paste: the clipboard icon, then the text.
+        val icon = icon.takeIf { i == 0 }
+        if (icon != null) {
+            // The icon, then the text.
             val shown = pen.ellipsize(items[i], area.width() - pen.dp(60))
             val cx = x + pen.dp(13)
             paint.color = colors.text
             pen.centred(c, shown, cx, y + pen.dp(0.5f))
             stroke.color = colors.textDim
-            icons.clipboard(c, cx - paint.measureText(shown) / 2f - pen.dp(16), y, pen.dp(8), colors.bar)
+            val iconX = cx - paint.measureText(shown) / 2f - pen.dp(16)
+            when (icon) {
+                Icon.CLIPBOARD -> icons.clipboard(c, iconX, y, pen.dp(8), colors.bar)
+                Icon.UNDO -> icons.undo(c, iconX, y, pen.dp(7))
+            }
             stroke.color = colors.text
         } else {
             pen.centred(c, pen.ellipsize(items[i], area.width() - pen.dp(28)), x, y + pen.dp(0.5f))

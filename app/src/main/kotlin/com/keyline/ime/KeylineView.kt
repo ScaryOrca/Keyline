@@ -192,11 +192,10 @@ internal class KeylineView(context: Context) : View(context) {
      * What the suggestion bar shows, left to right; empty strings are skipped.
      * [highlight] is the item drawn boxed and bold (what space will type), or -1.
      * Items are as wide as their text, but at least the bar's width over [slots];
-     * past the bar's width, it scrolls. The item at [clip] (or none, -1) is a
-     * copy to paste, shown with an icon.
+     * past the bar's width, it scrolls. [icon] goes on the first item.
      */
-    fun setSuggestions(items: Array<String>, highlight: Int, slots: Int, clip: Int = -1) =
-        suggestions.show(items, highlight, slots, clip)
+    fun setSuggestions(items: Array<String>, highlight: Int, slots: Int, icon: SuggestionBar.Icon? = null) =
+        suggestions.show(items, highlight, slots, icon)
 
     /** Positions of the current word's taps, in key widths, to mark them on the strip. */
     fun setTapMarks(xs: List<Float>) {
