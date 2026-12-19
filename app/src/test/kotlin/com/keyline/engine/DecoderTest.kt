@@ -278,6 +278,15 @@ class DecoderTest {
     }
 
     @Test
+    fun autocorrectFixesSeveralMissedKeys() {
+        for ((typed, meant) in listOf("leyboarf" to "keyboard", "jryvoard" to "keyboard", "tjabl" to "thank", "wesyher" to "weather")) {
+            assertEquals(meant, corrected(typed))
+        }
+        // Nothing near enough to be what was meant.
+        for (w in listOf("leyyiwfe", "zorblat", "kubernetes")) assertEquals(w, corrected(w))
+    }
+
+    @Test
     fun autocorrectAddsAMissedApostrophe() {
         for (w in listOf("don't", "didn't", "isn't", "can't", "won't", "I'm", "I've", "you're", "that's")) {
             assertEquals(w, corrected(w.replace("'", "").lowercase()))

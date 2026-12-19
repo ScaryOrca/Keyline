@@ -48,8 +48,7 @@ next to space where it helps. Number, phone and date fields open on a number pad
 
 ### Autocorrect
 
-When the letters typed aren't a word and a likelier word is a slip away, the bar
-boxes that word, and space or punctuation types it. What you typed is to its
+When the letters typed aren't a word and one is near, the bar boxes that word, and space or punctuation types it. What you typed is to its
 left, to keep it. Backspace straight after a correction takes it back, and
 space then keeps your spelling and learns it.
 
@@ -65,13 +64,17 @@ typo added to each word:
 
 | Typo | Fixed |
 |---|---|
-| Neighboring key | 92% |
-| Two letters swapped | 92% |
-| Extra letter | 95% |
-| Doubled or undoubled letter | 94% |
-| Missed letter | 72% |
+| Neighboring key | 94% |
+| Two letters swapped | 94% |
+| Extra letter | 97% |
+| Doubled or undoubled letter | 97% |
+| Missed letter | 74% |
 
-It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
+Words with several keys missed are fixed too ("leyboarf" becomes keyboard), about
+four times in five.
+
+Names and slang it doesn't know are changed more often than not, and longer ones more
+than short ones. Tap what you typed to keep it: it is learned, and left alone after.
 
 ## Suggestions
 

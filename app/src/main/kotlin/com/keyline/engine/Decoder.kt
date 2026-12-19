@@ -100,7 +100,13 @@ class Decoder(
 
         val table = Array(n) { FloatArray(Layout.LETTERS) }
         val literal = StringBuilder(n)
-        val literalPrior = if (taps.all { it.isExact }) OOV_LOG_PRIOR else OOV_LOG_PRIOR_STRIP
+        // All from the full keyboard's keys: swaps and a missed last letter too.
+        val keys = taps.all { it.near }
+        val literalPrior = when {
+            keys -> OOV_LOG_PRIOR + OOV_PER_KEY * max(0, n - OOV_SHORT)
+            taps.all { it.isExact } -> OOV_LOG_PRIOR
+            else -> OOV_LOG_PRIOR_STRIP
+        }
         var literalScore = literalPrior
         var lowestBest = Float.MAX_VALUE // the weakest tap's best letter, for the extra-tap bound
         val droppable = BooleanArray(n)
@@ -125,8 +131,6 @@ class Decoder(
             if (droppable[i]) lowestBest = min(lowestBest, row[best])
         }
         val edits = n >= MIN_TAPS_FOR_EDIT && editPenalty > Double.NEGATIVE_INFINITY
-        // All from the full keyboard's keys: swaps and a missed last letter too.
-        val keys = taps.all { it.near }
         val editCost = if (keys) KEY_EDIT else editPenalty
 
         // No word can score more likelihood than the best letter for every tap.
@@ -277,6 +281,14 @@ class Decoder(
         private const val OOV_LOG_PRIOR = -18.0
 
         /**
+         * What is added to it on the full keyboard for each letter past the first few.
+         * Short strings that aren't words are often slang ("brb"); long ones are mostly
+         * words with several keys missed ("leyboarf").
+         */
+        private const val OOV_PER_KEY = -2.0
+        private const val OOV_SHORT = 5
+
+        /**
          * The same for taps on the strip, whose nearest letters are seldom the ones
          * meant: they win only when no word is anywhere near.
          */
@@ -306,13 +318,14 @@ class Decoder(
         private const val SPLIT_SECONDS = 3
 
         /** Spread of a key press on the full keyboard, in keys. */
-        private const val KEY_SIGMA = 0.4f
+        private const val KEY_SIGMA = 0.45f
 
         /**
          * Log costs, on the full keyboard, of a skipped letter or extra tap, and of two
          * letters typed the other way round. Tuned on held-out sentences with typos made
-         * in each way: this balance fixes about 92% of neighbour slips and swaps, 95% of
-         * extra or doubled letters and 72% of skipped ones.
+         * in each way: this balance fixes about 94% of neighbour slips and swaps, 97% of
+         * extra or doubled letters and 74% of skipped ones. They go with KEY_SIGMA: a
+         * wider one finds words with more keys missed, but fewer of those with a slip.
          */
         private const val KEY_EDIT = -4.5
         private const val KEY_SWAP = -3.5
