@@ -19,6 +19,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ime.WordsActivity"
+            android:exported="false"
+            android:label="@string/words"
+            android:parentActivityName=".ime.SetupActivity" />
+
+        <activity
+            android:name=".ime.ShortcutsActivity"
+            android:exported="false"
+            android:label="@string/shortcuts"
+            android:parentActivityName=".ime.SetupActivity" />
+
         <service
             android:name=".ime.KeylineService"
             android:exported="true"

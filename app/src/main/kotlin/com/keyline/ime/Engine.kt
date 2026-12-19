@@ -105,6 +105,13 @@ class Engine private constructor(private val app: Context) {
         if (++unsavedChanges >= 10) save()
     }
 
+    /** Changes what is known by hand, off the keyboard, and saves it. */
+    fun edit(change: LanguageModel.() -> Unit) = whenReady {
+        decoder?.languageModel?.change()
+        unsavedChanges++
+        save()
+    }
+
     /** Snapshots the learned data on the main thread and writes it in the background. */
     fun save() {
         if (unsavedChanges == 0) return

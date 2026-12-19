@@ -83,6 +83,20 @@ It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
 - Words with an emoji (pizza, love, dog) offer it in the bar. Tapping it types the
   word, a space and the emoji.
 
+## Text shortcuts
+
+Make shortcuts in the app, such as omw for "on my way", or @@ for your email
+address. When you type one, the bar offers its text next to the boxed word; tap it
+to put it in. Backspace straight after brings back what you typed. A shortcut can
+have letters, digits and marks, but no spaces, and is never autocorrected. On the
+strip, taps near its letters will do. Password fields don't offer them.
+
+## Your words
+
+Words you write that aren't in the dictionary are added to it. Your words, in the
+app, lists them with how often you've used each, to remove any typos. It also lists
+the dictionary's words you have told Keyline to forget, to allow them again.
+
 ## Emoji
 
 - Swipe sideways on the grid, or tap a tab, to change group. Recently used emoji
@@ -115,10 +129,11 @@ It changes 0.24% of correctly typed words, mostly by adding a missed apostrophe.
 
 ## Moving to another phone
 
-Export, in the app, saves your learned words, how you tap, settings and recent
-emoji to a text file, and pinned clips if you tick the box. Import, on the other
+Export, in the app, saves your learned words, shortcuts, how you tap, settings and
+recent emoji to a text file, and pinned clips if you tick the box. Import, on the other
 phone or after reinstalling, replaces what is there with the file's contents;
-pinned clips are added to the ones already there.
+shortcuts and pinned clips are added to the ones already there, and a shortcut
+replaces one of the same name.
 
 The file is not encrypted, so keep it somewhere private.
 

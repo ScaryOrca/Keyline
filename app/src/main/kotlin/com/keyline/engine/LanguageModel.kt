@@ -205,6 +205,23 @@ class LanguageModel {
 
     operator fun contains(w: String): Boolean = w in index
 
+    /** How many words can be suggested. */
+    val known: Int
+        get() = (0 until size).count { !isBlocked(it) }
+
+    /** The words the user added by writing them, with how often they have. */
+    fun addedWords(): List<Pair<String, Int>> =
+        written.filter { baseP[it] == 0.0 && !isBlocked(it) }.map { words[it] to userCount[it] }
+
+    /** The dictionary's words that the user has forgotten. */
+    fun forgottenWords(): List<String> = (0 until size).filter { blocked[it] && baseP[it] > 0.0 }.map { words[it] }
+
+    /** Lets a word the user has forgotten be suggested again. */
+    fun allow(word: String) {
+        val i = find(word)
+        if (i >= 0) blocked[i] = false
+    }
+
     /** How many times the user has written any word after the word [prev]. */
     fun followerTotal(prev: Int): Int = bigramTotals[prev] ?: 0
 

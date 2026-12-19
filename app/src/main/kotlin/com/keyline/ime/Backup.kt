@@ -3,8 +3,8 @@ package com.keyline.ime
 /**
  * What Keyline has learned and how it is set up, as one text file to move to
  * another phone or install: a heading, then a section each for the settings, the
- * touch model, the learned words and (if the user chose to) the pinned clips, in
- * the forms the app itself keeps them in. The last line marks the file as whole.
+ * touch model, the learned words, the shortcuts and (if the user chose to) the
+ * pinned clips, in the forms the app itself keeps them in. The last line marks the file as whole.
  */
 internal class Backup(
     /** As [Prefs.export] gives them. */
@@ -13,6 +13,7 @@ internal class Backup(
     val touch: String,
     /** As [com.keyline.engine.LanguageModel.writeUserData] writes them. */
     val words: String,
+    val shortcuts: List<Shortcuts.Item>,
     val clips: List<ClipHistory.Item>,
 ) {
     fun write(): String = buildString {
@@ -23,6 +24,8 @@ internal class Backup(
         appendLine(touch)
         appendLine(WORDS)
         append(words)
+        appendLine(SHORTCUTS)
+        for (shortcut in shortcuts) appendLine(shortcut.toLine())
         appendLine(CLIPS)
         for (clip in clips) appendLine(clip.toLine())
         appendLine(END)
@@ -34,6 +37,7 @@ internal class Backup(
         private const val SETTINGS = "[settings]"
         private const val TOUCH = "[touch]"
         private const val WORDS = "[words]"
+        private const val SHORTCUTS = "[shortcuts]"
         private const val CLIPS = "[clips]"
         private const val END = "[end]"
 
@@ -52,6 +56,8 @@ internal class Backup(
                     .associate { it.substringBefore('\t') to it.substringAfter('\t') },
                 touch = sections[TOUCH]?.firstOrNull().orEmpty(),
                 words = sections[WORDS].orEmpty().joinToString("\n"),
+                // None in a file from before there were any.
+                shortcuts = sections[SHORTCUTS].orEmpty().mapNotNull(Shortcuts.Item::fromLine),
                 clips = sections[CLIPS].orEmpty().mapNotNull(ClipHistory.Item::fromLine).filter { it.pinned },
             )
         }

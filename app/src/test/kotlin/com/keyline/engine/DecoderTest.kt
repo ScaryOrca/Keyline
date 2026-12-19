@@ -262,6 +262,22 @@ class DecoderTest {
     }
 
     @Test
+    fun listsAddedAndForgottenWords() {
+        val before = lm.known
+        repeat(2) { lm.learn("zorblax", null) }
+        lm.learn("pizza", null)
+        assertEquals(listOf("zorblax" to 2), lm.addedWords())
+        lm.forget("pizza")
+        assertEquals(listOf("pizza"), lm.forgottenWords())
+        assertEquals(before, lm.known)
+        lm.forget("zorblax")
+        lm.allow("pizza")
+        assertTrue(lm.knows("pizza"))
+        assertTrue(lm.addedWords().isEmpty() && lm.forgottenWords().isEmpty())
+        assertEquals(before, lm.known)
+    }
+
+    @Test
     fun autocorrectAddsAMissedApostrophe() {
         for (w in listOf("don't", "didn't", "isn't", "can't", "won't", "I'm", "I've", "you're", "that's")) {
             assertEquals(w, corrected(w.replace("'", "").lowercase()))

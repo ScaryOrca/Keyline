@@ -268,12 +268,16 @@ internal class StripView(context: Context, palette: () -> SetupColors, font: Typ
     }
 }
 
-internal enum class Gesture { TAP, SPACE, HOLD, LEFT }
+internal enum class Glyph { TAP, SPACE, HOLD, LEFT, BACK, REMOVE }
 
-/** The gestures' line icons, in the accent. */
+/** The line icons: the gestures', and buttons'. */
 @SuppressLint("ViewConstructor")
-internal class GestureIcon(context: Context, palette: () -> SetupColors, private val gesture: Gesture) :
-    SetupView(context, palette) {
+internal class LineIcon(
+    context: Context,
+    palette: () -> SetupColors,
+    private val glyph: Glyph,
+    private val color: (SetupColors) -> Int = { it.accent },
+) : SetupView(context, palette) {
     private val path = Path()
 
     init {
@@ -284,12 +288,13 @@ internal class GestureIcon(context: Context, palette: () -> SetupColors, private
 
     /** Drawn on a 34 by 34 grid. */
     override fun onDraw(canvas: Canvas) {
-        val u = width / 34f
-        paint.color = colors.accent
+        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+        val u = (width - paddingLeft - paddingRight) / 34f
+        paint.color = color(colors)
         paint.strokeWidth = 1.8f * u
         path.reset()
-        when (gesture) {
-            Gesture.TAP -> {
+        when (glyph) {
+            Glyph.TAP -> {
                 dot(canvas, 17 * u, 17 * u, 4 * u)
                 paint.style = Paint.Style.STROKE
                 paint.alpha = 115
@@ -297,15 +302,23 @@ internal class GestureIcon(context: Context, palette: () -> SetupColors, private
                 paint.alpha = 255
                 return
             }
-            Gesture.SPACE -> line(u, 6, 14, 6, 20, 28, 20, 28, 14)
-            Gesture.HOLD -> {
+            Glyph.SPACE -> line(u, 6, 14, 6, 20, 28, 20, 28, 14)
+            Glyph.HOLD -> {
                 dot(canvas, 11 * u, 17 * u, 4 * u)
                 line(u, 17, 17, 28, 17)
                 line(u, 24, 13, 28, 17, 24, 21)
             }
-            Gesture.LEFT -> {
+            Glyph.LEFT -> {
                 line(u, 27, 17, 7, 17)
                 line(u, 12, 12, 7, 17, 12, 22)
+            }
+            Glyph.BACK -> {
+                line(u, 28, 17, 6, 17)
+                line(u, 15, 8, 6, 17, 15, 26)
+            }
+            Glyph.REMOVE -> {
+                line(u, 9, 9, 25, 25)
+                line(u, 25, 9, 9, 25)
             }
         }
         paint.style = Paint.Style.STROKE

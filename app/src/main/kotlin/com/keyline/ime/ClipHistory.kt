@@ -28,34 +28,6 @@ internal class ClipHistory(private val file: File) {
                 if (f.size < 3) return null
                 return Item(unescape(f[2]), f[1].toLongOrNull() ?: return null, pinned = f[0] == "p")
             }
-
-            private fun escape(s: String): String = buildString(s.length) {
-                for (c in s) {
-                    when (c) {
-                        '\\' -> append("\\\\")
-                        '\n' -> append("\\n")
-                        '\r' -> append("\\r")
-                        '\t' -> append("\\t")
-                        else -> append(c)
-                    }
-                }
-            }
-
-            private fun unescape(s: String): String = buildString(s.length) {
-                var i = 0
-                while (i < s.length) {
-                    var c = s[i++]
-                    if (c == '\\' && i < s.length) {
-                        c = when (val n = s[i++]) {
-                            'n' -> '\n'
-                            'r' -> '\r'
-                            't' -> '\t'
-                            else -> n
-                        }
-                    }
-                    append(c)
-                }
-            }
         }
     }
 

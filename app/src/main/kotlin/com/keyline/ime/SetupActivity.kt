@@ -46,14 +46,7 @@ import kotlin.math.roundToInt
  * it) until done, a field to try it, the settings, what it has learned, the
  * main gestures, and credits. In the keyboard's theme.
  */
-class SetupActivity : Activity() {
-    /** The colors now; on the way from one theme to another, some in between. */
-    private lateinit var palette: SetupColors
-    private val fade = ColorFade()
-    private lateinit var regular: Typeface
-    private lateinit var semibold: Typeface
-    private lateinit var bold: Typeface
-
+internal class SetupActivity : Screen() {
     private lateinit var setupSlot: FrameLayout
 
     /** What it has learned: the words known, the taps seen, and their spread. */
@@ -65,13 +58,6 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportClips = savedInstanceState?.getBoolean(EXPORT_CLIPS) ?: false
-        regular = bundledFont(this, 400, "sans-serif")
-        semibold = bundledFont(this, 600, "sans-serif-medium")
-        bold = bundledFont(this, 700, "sans-serif-medium")
-        val colors = KeylineColors.of(this)
-        palette = SetupColors.of(colors)
-        styleFor(colors.isDark)
-        styleWindow()
 
         setupSlot = FrameLayout(this)
         val page = vertical().apply {
@@ -90,95 +76,22 @@ class SetupActivity : Activity() {
             addView(typingSettings(), inset())
             addView(header(R.string.setup_section_learned))
             addView(learned(), inset())
+            addView(group().apply {
+                addView(link(R.string.words, R.string.setup_words_sub) { open(WordsActivity::class.java) })
+            }, inset(top = 10))
             addView(backupRows(), inset(top = 10))
             addView(forgetButton(), inset(top = 10))
             addView(header(R.string.setup_section_how))
             addView(gestures(), inset())
             addView(about())
         }
-        setContentView(edgeToEdge(page))
-    }
-
-    /**
-     * Does [paint] to the view now, and again each time the colors or the settings
-     * change: nothing is made anew for that, so nothing moves.
-     */
-    private fun <V : View> V.painted(paint: V.() -> Unit): V = apply {
-        paint()
-        val others = tag as? Painter
-        tag = Painter {
-            others?.paint()
-            paint()
-        }
-    }
-
-    private fun interface Painter {
-        fun paint()
-    }
-
-    private fun repaint(view: View) {
-        (view.tag as? Painter)?.paint()
-        if (view is SetupView) view.invalidate()
-        if (view is ViewGroup) for (i in 0 until view.childCount) repaint(view.getChildAt(i))
-    }
-
-    /** Shows the settings as they are now, fading to the theme if that has changed. */
-    private fun showChanges() {
-        val from = palette
-        val colors = KeylineColors.of(this)
-        val to = SetupColors.of(colors)
-        styleFor(colors.isDark)
-        fade.start {
-            palette = from.toward(to, it)
-            styleWindow()
-            repaint(findViewById(android.R.id.content))
-        }
+        setContentView(edgeToEdge(ScrollView(this).apply { addView(page) }))
     }
 
     /** Everything that can change while the screen is away. */
     private fun showAll() {
         showSetup()
         whenLoaded(::showStats)
-    }
-
-    /** What isn't drawn here, light or dark: the dialogs, and the bars' icons. */
-    private fun styleFor(dark: Boolean) {
-        setTheme(
-            if (dark) android.R.style.Theme_Material_NoActionBar
-            else android.R.style.Theme_Material_Light_NoActionBar,
-        )
-        window.setDarkBarIcons(!dark, status = true)
-    }
-
-    /** The window and its bars in the screen's color. */
-    @Suppress("DEPRECATION")
-    private fun styleWindow() {
-        window.setBackgroundDrawable(ColorDrawable(palette.bg))
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            window.statusBarColor = palette.bg
-            window.navigationBarColor = palette.bg
-        }
-    }
-
-    /**
-     * [page], scrolling, edge to edge: it goes out of sight below the status bar,
-     * which stays the plain background, but runs on under the navigation bar.
-     */
-    @Suppress("DEPRECATION")
-    private fun edgeToEdge(page: View): View {
-        val scroll = ScrollView(this).apply {
-            clipToPadding = false
-            addView(page)
-        }
-        return FrameLayout(this).apply {
-            painted { fillWith(palette.bg) }
-            addView(scroll)
-            setOnApplyWindowInsetsListener { v, insets ->
-                v.setPadding(0, insets.systemWindowInsetTop, 0, 0)
-                scroll.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
-                insets
-            }
-        }
     }
 
     override fun onResume() {
@@ -266,22 +179,12 @@ class SetupActivity : Activity() {
         Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             ?.startsWith("$packageName/") == true
 
-    private fun tryField() = EditText(this).apply {
-        setHint(R.string.setup_try)
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-            InputType.TYPE_TEXT_FLAG_MULTI_LINE
+    private fun tryField() = field(
+        R.string.setup_try,
+        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+    ).apply {
         minLines = 3
         gravity = Gravity.TOP
-        pad(16, 14, 16, 14)
-        painted {
-            fillWith(palette.field)
-            setTextColor(palette.text)
-            setHintTextColor(palette.dim)
-            highlightColor = blend(palette.field, palette.accent, 0.4f)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) textCursorDrawable?.setTint(palette.accent)
-        }
-        typeface = regular
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     }
 
     // --------------------------------------------------------- look and feel
@@ -439,7 +342,10 @@ class SetupActivity : Activity() {
         addView(toggle(R.string.setup_autocorrect, R.string.setup_autocorrect_sub, Prefs::autocorrect, Prefs::setAutocorrect))
         addView(toggle(R.string.setup_enter_gesture, R.string.setup_enter_gesture_sub, Prefs::enterGesture, Prefs::setEnterGesture))
         addView(toggle(R.string.setup_swipe_guide, R.string.setup_swipe_guide_sub, Prefs::swipeGuide, Prefs::setSwipeGuide))
+        addView(link(R.string.shortcuts, R.string.setup_shortcuts_sub) { open(ShortcutsActivity::class.java) })
     }
+
+    private fun open(screen: Class<out Activity>) = startActivity(Intent(this, screen))
 
     /** A setting: its name and what it does, and a square switch; the whole row toggles it. */
     private fun toggle(title: Int, sub: Int, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) = row().apply {
@@ -474,7 +380,7 @@ class SetupActivity : Activity() {
         val decoder = Engine.get(this).decoder ?: return
         val count = NumberFormat.getIntegerInstance()
         val (words, taps, spread) = stats
-        words.text = count.format(decoder.languageModel.size)
+        words.text = count.format(decoder.languageModel.known)
         taps.text = count.format(decoder.touchModel.observations)
         spread.text = String.format(Locale.getDefault(), "%.2f", decoder.touchModel.sigma)
     }
@@ -498,16 +404,10 @@ class SetupActivity : Activity() {
     // ------------------------------------------------------- export and import
 
     private fun backupRows(): View = group().apply {
-        addView(row().apply {
-            addView(titled(R.string.setup_export, R.string.setup_export_sub), fill())
-            setOnClickListener { askToExport() }
-        })
-        addView(row().apply {
-            addView(titled(R.string.setup_import, R.string.setup_import_sub), fill())
-            setOnClickListener {
-                // Any type: a file that has been sent around may have lost its own.
-                pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT)
-            }
+        addView(link(R.string.setup_export, R.string.setup_export_sub) { askToExport() })
+        addView(link(R.string.setup_import, R.string.setup_import_sub) {
+            // Any type: a file that has been sent around may have lost its own.
+            pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), IMPORT)
         })
     }
 
@@ -560,7 +460,7 @@ class SetupActivity : Activity() {
     private fun export(file: Uri) {
         val (words, touch) = Engine.get(this).learned() ?: return
         val clips = if (exportClips) ClipHistory.get(this).pinned else emptyList()
-        val text = Backup(Prefs.export(this), touch, words, clips).write()
+        val text = Backup(Prefs.export(this), touch, words, Shortcuts.get(this).items, clips).write()
         thread(name = "export") {
             val saved = withFile {
                 // "wt": the file may be an older, longer one being replaced.
@@ -613,6 +513,10 @@ class SetupActivity : Activity() {
             restore(backup.clips)
             save()
         }
+        Shortcuts.get(this).apply {
+            restore(backup.shortcuts)
+            save()
+        }
         Engine.get(this).replaceLearned(backup.words, backup.touch)
         showChanges()
         whenLoaded {
@@ -652,20 +556,20 @@ class SetupActivity : Activity() {
             }
         }
         return group().apply {
-            addView(gesture(Gesture.TAP, R.string.setup_how_tap, R.string.setup_how_tap_sub))
-            addView(gesture(Gesture.SPACE, R.string.setup_how_space, R.string.setup_how_space_sub))
-            addView(gesture(Gesture.HOLD, R.string.setup_how_hold, R.string.setup_how_hold_sub))
-            addView(gesture(Gesture.LEFT, R.string.setup_how_swipe, R.string.setup_how_swipe_sub))
+            addView(gesture(Glyph.TAP, R.string.setup_how_tap, R.string.setup_how_tap_sub))
+            addView(gesture(Glyph.SPACE, R.string.setup_how_space, R.string.setup_how_space_sub))
+            addView(gesture(Glyph.HOLD, R.string.setup_how_hold, R.string.setup_how_hold_sub))
+            addView(gesture(Glyph.LEFT, R.string.setup_how_swipe, R.string.setup_how_swipe_sub))
             addView(all)
             addView(more)
         }
     }
 
-    private fun gesture(icon: Gesture, title: Int, sub: Int): View = row().apply {
+    private fun gesture(icon: Glyph, title: Int, sub: Int): View = row().apply {
         gravity = Gravity.TOP
         pad(16, 13, 16, 13)
         addView(
-            GestureIcon(context, ::palette, icon),
+            LineIcon(context, ::palette, icon),
             LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(14) },
         )
         addView(titled(title, sub), fill())
@@ -687,78 +591,6 @@ class SetupActivity : Activity() {
             setLineSpacing(dp(2).toFloat(), 1f)
             pad(22, 24, 22, 28)
         }
-    }
-
-    // ---------------------------------------------------------------- pieces
-
-    private fun dp(v: Float): Int = (v * resources.displayMetrics.density).roundToInt()
-
-    private fun dp(v: Int): Int = dp(v.toFloat())
-
-    /** Sets the padding, in dp. */
-    private fun View.pad(left: Int, top: Int, right: Int, bottom: Int) =
-        setPadding(dp(left), dp(top), dp(right), dp(bottom))
-
-    private fun label(s: String, sp: Int, face: Typeface, color: (SetupColors) -> Int) = TextView(this).apply {
-        text = s
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp.toFloat())
-        typeface = face
-        painted { setTextColor(color(palette)) }
-        includeFontPadding = false
-    }
-
-    private fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-    /** The width the other views in a row leave. */
-    private fun fill(height: Int = WRAP_CONTENT) = LayoutParams(0, height, 1f)
-
-    /** Full width, less the 16dp margin at each side; margins above and below in dp. */
-    private fun inset(top: Int = 0, bottom: Int = 0) = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(dp(16), dp(top), dp(16), dp(bottom))
-    }
-
-    /** Fills the view's background, changing the one it has if it can. */
-    private fun View.fillWith(color: Int) {
-        val had = background as? ColorDrawable
-        if (had != null) had.color = color else background = ColorDrawable(color)
-    }
-
-    private fun View.outline(color: Int) = shape().setStroke(max(1, dp(1.5f)), color)
-
-    /** The view's background as a shape, made if it has none. */
-    private fun View.shape() = background as? GradientDrawable ?: GradientDrawable().also { background = it }
-
-    private fun header(title: Int): View =
-        label(getString(title).uppercase(Locale.getDefault()), 12, bold) { it.accent }.apply {
-            letterSpacing = 0.12f
-            pad(22, 28, 22, 10)
-        }
-
-    /** A block of rows on the surface colour, a hairline between each. */
-    private fun group() = vertical().apply {
-        val line = GradientDrawable().apply { setSize(1, max(1, dp(1))) }
-        painted {
-            fillWith(palette.surface)
-            line.setColor(palette.line)
-            invalidate()
-        }
-        dividerDrawable = line
-        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-    }
-
-    private fun row() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        pad(16, 14, 16, 14)
-        painted { fillWith(palette.surface) }
-        minimumHeight = dp(56)
-    }
-
-    private fun titled(title: Int, sub: Int): View = vertical().apply {
-        addView(label(getString(title), 16, semibold) { it.text })
-        addView(label(getString(sub), 13, regular) { it.dim }.apply {
-            pad(0, 3, 0, 0)
-            setLineSpacing(dp(1).toFloat(), 1f)
-        })
     }
 
     private companion object {

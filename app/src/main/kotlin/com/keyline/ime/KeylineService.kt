@@ -98,7 +98,10 @@ class KeylineService :
     // ---- the suggestion bar
 
     /** A place in the suggestion bar, as decoded (before case is applied). */
-    private class Slot(val text: String, val isEmoji: Boolean = false)
+    private class Slot(val text: String, val isEmoji: Boolean = false, val shortcut: Offer? = null)
+
+    /** A shortcut's text to put in, instead of [typed] before the cursor, or of the word being typed if null. */
+    private class Offer(val text: String, val typed: String?)
 
     private var slots: List<Slot> = emptyList()
 
@@ -129,6 +132,8 @@ class KeylineService :
         val learned: Boolean,
         /** It was an autocorrection of what was typed. */
         val corrected: Boolean,
+        /** What was before the cursor instead, for a shortcut that isn't a word. */
+        val replaced: String? = null,
     )
 
     private var lastCommit: Commit? = null
@@ -143,6 +148,8 @@ class KeylineService :
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Decoder.Tap>>) =
             size > TAP_HISTORY
     }
+
+    private lateinit var shortcuts: Shortcuts
 
     // ---- the clipboard
 
@@ -185,6 +192,7 @@ class KeylineService :
         prefs = Prefs.prefs(this)
         prefs.registerOnSharedPreferenceChangeListener(this)
         clipHistory = ClipHistory.get(this)
+        shortcuts = Shortcuts.get(this)
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard?.addPrimaryClipChangedListener(clipListener)
         // Ready before the first emoji suggestion, off the main thread.
@@ -588,7 +596,9 @@ class KeylineService :
         // kept, not accepted and learned as a word of its own.
         val letter = text.codePointCount(0, text.length) == 1 && Character.isLetter(text.codePointAt(0))
         val best = currentBest()
-        if (taps.isNotEmpty() && best != null && !letter) commitWord(best, addSpace = endsWord)
+        // So does a mark that may be part of a shortcut ("w/o").
+        val joins = letter || (taps.isNotEmpty() && shortcuts.mayBecome(beforeCursor() + text))
+        if (taps.isNotEmpty() && best != null && !joins) commitWord(best, addSpace = endsWord)
         // "word ." becomes "word. ": punctuation goes before the space we added.
         if (endsWord && lastCommit != null && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
             ic.deleteSurroundingText(1, 0)
@@ -679,6 +689,7 @@ class KeylineService :
         capitals += commit.capitals
         apostrophes.clear()
         apostrophes += commit.apostrophes
+        commit.replaced?.let { ic.commitText(it, 1) }
         prevWord = commit.prev
         wordShift = commit.shift
         // An autocorrection taken back: what was typed, as typed, the correction offered second.
@@ -782,6 +793,7 @@ class KeylineService :
         val picked = slots.getOrNull(slot) ?: return
         when {
             picked.text.isEmpty() -> return
+            picked.shortcut != null -> expand(picked.shortcut)
             slotsArePunctuation && slot < predictionCount -> commitPrediction(picked.text)
             picked.isEmoji -> {
                 // The word as it stands, a space, then the emoji: "pizza 🍕".
@@ -815,7 +827,7 @@ class KeylineService :
         val view = view ?: return
         val held = slots.getOrNull(slot) ?: return
         val mark = slotsArePunctuation && slot >= predictionCount // predictions can be forgotten
-        if (held.isEmoji || held.text.isEmpty() || mark || pendingForget != null) return
+        if (held.isEmoji || held.shortcut != null || held.text.isEmpty() || mark || pendingForget != null) return
         val words = engine.decoder?.languageModel ?: return
         if (!words.knows(held.text)) return // nothing to forget
         pendingForget = held.text
@@ -838,6 +850,7 @@ class KeylineService :
         var highlight = -1
         var visibleSlots = 3
         val copy = offeredCopy()
+        val shortcut = if (taps.isEmpty()) shortcutBeforeCursor() else null
         if (taps.isNotEmpty()) {
             slots = readings()
             highlight = bestSlot
@@ -846,6 +859,11 @@ class KeylineService :
             if (resumedWord == null) {
                 currentInputConnection?.setComposingText(applyCase(typed ?: slots[bestSlot].text, wordShift), 1)
             }
+            val offered = shortcutTyped() ?: shortcutBeforeCursor()
+            if (offered != null) slots = slots.toMutableList().apply { add(bestSlot + 1, offered) }
+        } else if (shortcut != null) {
+            slots = listOf(shortcut)
+            visibleSlots = 1
         } else if (copy != null) {
             // Just copied: offered to paste, alone in the bar.
             clipShown = copy.text
@@ -876,7 +894,7 @@ class KeylineService :
         val shown = Array(slots.size) { i ->
             when {
                 i < predictionCount -> applyCase(slots[i].text, shift)
-                slotsArePunctuation -> slots[i].text
+                slotsArePunctuation || slots[i].shortcut != null -> slots[i].text
                 else -> applyCase(slots[i].text, wordShift)
             }
         }
@@ -901,7 +919,7 @@ class KeylineService :
         // Not if it has capitals inside: those were put there on purpose.
         val exact = taps.all { it.isExact }
         val ownCapitals = exact && hasInnerCapitals(capitals)
-        val correctable = autocorrect && resumedWord == null && typedOnKeys() && !ownCapitals
+        val correctable = autocorrect && resumedWord == null && typedOnKeys() && !ownCapitals && shortcutTyped() == null
         val literal = withApostrophes(if (ownCapitals) withCapitals(result.literal, capitals) else result.literal, apostrophes)
         val spelled = when {
             !correctable -> null
@@ -963,6 +981,58 @@ class KeylineService :
         val start = decoder.decode(taps.take(apostrophes[0]), prevWord, 6, 0)
         val word = Decoder.autocorrection(start)?.word ?: ownSpelling(words, start.literal)
         return word?.takeIf { ' ' !in it && '\'' !in it }?.plus(ending)
+    }
+
+    /** The shortcut the word being typed spells, to offer. */
+    private fun shortcutTyped(): Slot? {
+        if (field.isPassword || apostrophes.isNotEmpty() || shortcuts.items.isEmpty()) return null
+        val touch = engine.decoder?.touchModel ?: return null
+        return shortcuts.spelled(taps, touch)?.let { offer(it, null, capital = wordShift != KeylineView.SHIFT_OFF) }
+    }
+
+    /** The shortcut before the cursor, for one with marks or digits in it: "@@". */
+    private fun shortcutBeforeCursor(): Slot? {
+        if (field.isPassword || shortcuts.items.isEmpty()) return null
+        val typed = beforeCursor()
+        return shortcuts.find(typed)?.let { offer(it, typed, capital = typed[0].isUpperCase()) }
+    }
+
+    /** What is right before the cursor, from the last space or so. */
+    private fun beforeCursor(): String =
+        currentInputConnection?.getTextBeforeCursor(CONTEXT_LENGTH, 0)?.toString()?.takeLastWhile { !it.isWhitespace() }.orEmpty()
+
+    /** [capital]: typed with one, as at a sentence start, so its text starts with one too, if with a word. */
+    private fun offer(item: Shortcuts.Item, typed: String?, capital: Boolean): Slot {
+        val plain = item.text.takeWhile { !it.isWhitespace() }.all { it.isLetter() || it == '\'' || it in SENTENCE_PUNCTUATION }
+        val text = if (capital && plain) applyCase(item.text, KeylineView.SHIFT_ONCE) else item.text
+        return Slot(preview(text, sensitive = false), shortcut = Offer(text, typed))
+    }
+
+    /** Puts in a shortcut's text. Backspace straight after brings back what was typed. */
+    private fun expand(offer: Offer) {
+        val ic = currentInputConnection ?: return
+        if (offer.typed != null) {
+            ic.finishComposingText()
+            if (!ic.getTextBeforeCursor(offer.typed.length, 0).contentEquals(offer.typed)) return refresh()
+            ic.deleteSurroundingText(offer.typed.length, 0)
+            resetWord()
+        }
+        val addSpace = !field.exact && !offer.text.last().isWhitespace()
+        val text = offer.text + if (addSpace) " " else ""
+        ic.commitText(text, 1)
+        lastCommit = if (addSpace) {
+            Commit(
+                text, offer.text, prevWord, taps.toList(), capitals.toList(), emptyList(), wordShift,
+                learned = false, corrected = false, replaced = offer.typed,
+            )
+        } else {
+            null
+        }
+        lastSpaceTime = if (addSpace) System.currentTimeMillis() else 0
+        periodJustAdded = false
+        resetWord()
+        refresh()
+        autoCapitalize()
     }
 
     /** Emoji for a word, in the user's chosen skin tone. */

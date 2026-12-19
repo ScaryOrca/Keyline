@@ -13,6 +13,7 @@ class BackupTest {
         settings = mapOf("compact" to "true", "recent_emoji" to "👍 🎉"),
         touch = "even 0.25000 12 0.1",
         words = "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2\n",
+        shortcuts = listOf(Shortcuts.Item("[end]", "1 Main St\nTown\t\\")),
         clips = listOf(ClipHistory.Item(clip, 5, pinned = true)),
     )
 
@@ -22,6 +23,7 @@ class BackupTest {
         assertEquals(backup.settings, back.settings)
         assertEquals(backup.touch, back.touch)
         assertEquals(backup.words.trim(), back.words)
+        assertEquals(listOf("[end]" to "1 Main St\nTown\t\\"), back.shortcuts.map { it.name to it.text })
         assertEquals(listOf(clip), back.clips.map { it.text })
         assertTrue(back.clips.single().pinned)
     }
@@ -31,9 +33,17 @@ class BackupTest {
         assertEquals(backup.settings, Backup.read(backup.write().replace("\n", "\r\n"))?.settings)
     }
 
+    /** As v0.1 wrote them. */
+    @Test
+    fun readsOnesWithoutShortcuts() {
+        val old = backup.write().lines().filterNot { it == "[shortcuts]" || it.startsWith("s\t") }.joinToString("\n")
+        assertEquals(emptyList<Shortcuts.Item>(), Backup.read(old)!!.shortcuts)
+        assertEquals(backup.settings, Backup.read(old)!!.settings)
+    }
+
     @Test
     fun emptyIsStillABackup() {
-        assertNotNull(Backup.read(Backup(emptyMap(), "", "", emptyList()).write()))
+        assertNotNull(Backup.read(Backup(emptyMap(), "", "", emptyList(), emptyList()).write()))
     }
 
     @Test
