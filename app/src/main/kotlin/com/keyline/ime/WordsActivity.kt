@@ -55,14 +55,15 @@ internal class WordsActivity : Screen() {
 
     private fun show() {
         val words = Engine.get(this).decoder?.languageModel ?: return
-        val sought = find.text.trim()
+        val sought = LanguageModel.plain(find.text.trim().toString())
+        fun isFound(word: String) = LanguageModel.plain(word).contains(sought, ignoreCase = true)
         val order = Collator.getInstance()
         val added = words.addedWords().sortedWith(compareBy(order) { it.first })
         val forgotten = words.forgottenWords().sortedWith(order)
         // Only worth its room in a long list.
         if (added.size + forgotten.size > FIND_FROM) find.visibility = View.VISIBLE
-        val addedFound = added.filter { it.first.contains(sought, ignoreCase = true) }
-        val forgottenFound = forgotten.filter { it.contains(sought, ignoreCase = true) }
+        val addedFound = added.filter { isFound(it.first) }
+        val forgottenFound = forgotten.filter(::isFound)
         rows = buildList {
             if (sought.isEmpty()) add(Row.Note(if (added.isEmpty()) R.string.words_none else R.string.words_about))
             addedFound.mapTo(this) { (word, times) -> Row.Added(word, times) }

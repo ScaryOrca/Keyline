@@ -39,7 +39,7 @@ key goes too.
 - The strip's swipes work here too, from any key: left deletes a word, right is
   a space, and up-right is enter if that is on.
 - Hold a letter for its accents, or some symbols for their relatives ($ for € £ ¥,
-  - for – —). Words with accents aren't in the dictionary or learned yet.
+  - for – —). Words typed with accents are learned like any others.
 - The number row is off by default. Without it, the top row's letters show their
   digit in the corner and offer it first when held.
 - Hold space a moment, then slide, to move the cursor. Letting go picks up the
@@ -60,6 +60,13 @@ It adds missed apostrophes: "dont" becomes don't and "im" I'm. "its", "were" and
 
 It also gives names their capitals: "github" becomes GitHub, "london" London and
 "i" I. Names that are everyday words too, like Brave, stay as typed.
+
+Where both spellings are in use, accents are offered, not added: "cafe" stays, with
+café next to it in the bar. "nestle" isn't a word, so it becomes Nestlé,
+as "pokemon" becomes Pokémon. Once
+you've picked an accented spelling more often than the plain one, and at least twice,
+it is the one boxed. Words that mean something else without their accents, like resume
+and rose, always stay as typed.
 
 Other real words and single letters are left alone. Addresses, email, passwords and
 other fields that don't suit it are never corrected. On held-out sentences with a

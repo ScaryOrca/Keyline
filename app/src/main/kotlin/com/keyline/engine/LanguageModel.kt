@@ -3,6 +3,7 @@ package com.keyline.engine
 import java.io.BufferedReader
 import java.io.Reader
 import java.io.Writer
+import java.text.Normalizer
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -54,6 +55,9 @@ class LanguageModel {
 
     /** Every word by its lower-case form, so "london" finds "London". */
     private val lowerIndex = HashMap<String, Int>()
+
+    /** The words with accents, by their letters without them in lower case: "cafe" finds "café". */
+    private val accented = HashMap<String, MutableList<Int>>()
 
     /** Words whose capitals the user changed ([setForm]), with their old form. */
     private val formerForm = HashMap<Int, String>()
@@ -150,7 +154,8 @@ class LanguageModel {
     fun context(prev: String?): Context {
         val p = find(prev)
         if (p < 0) return NO_CONTEXT
-        val base = if (baseBigramMu > 0) basePairs[p] else null
+        // The corpus mostly writes "café" as "cafe": what follows the one follows the other.
+        val base = if (baseBigramMu > 0) basePairs[p] ?: basePairs[find(plain(words[p]))] else null
         val user = bigrams[p]
         if (base == null && user == null) return NO_CONTEXT
 
@@ -204,6 +209,27 @@ class LanguageModel {
     }
 
     operator fun contains(w: String): Boolean = w in index
+
+    /** The other words with the same letters as [word], but for their accents: "café" for "cafe", and back. */
+    fun otherAccents(word: String): List<String> {
+        val letters = plain(word).lowercase()
+        return (listOfNotNull(lowerIndex[letters]) + accented[letters].orEmpty())
+            .filter { !isBlocked(it) && !words[it].equals(word, ignoreCase = true) }
+            .sortedByDescending { logP0[it] }
+            .map { words[it] }
+    }
+
+    /**
+     * The accented word the user means by [word], typed without accents: one they
+     * have picked more than once, and more than the plain one. Null if none.
+     */
+    fun preferredAccents(word: String): String? {
+        val letters = word.lowercase()
+        if (letters.length < MIN_LETTERS_FOR_ACCENTS || letters in OTHER_WORDS) return null
+        val best = accented[letters]?.filterNot(::isBlocked)?.maxByOrNull { userCount[it] } ?: return null
+        val plain = lowerIndex[letters]?.let { userCount[it] } ?: 0
+        return words[best].takeIf { userCount[best] > max(plain, 1) }
+    }
 
     /** How many words can be suggested. */
     val known: Int
@@ -403,6 +429,8 @@ class LanguageModel {
         baseP[i] = p
         index[w] = i
         lowerIndex.putIfAbsent(w.lowercase(), i)
+        val plain = plain(w)
+        if (plain != w) accented.getOrPut(plain.lowercase()) { ArrayList(1) } += i
         return i
     }
 
@@ -436,15 +464,47 @@ class LanguageModel {
         /** A base word at least this common keeps its form: the user's capitals are for rarer words. */
         private const val MAX_P_FOR_NEW_FORM = 3.4e-6 // about the 10,000th word
 
+        /** Shorter words keep their letters, however often the user has picked an accented one: "a" for "à". */
+        private const val MIN_LETTERS_FOR_ACCENTS = 3
+
+        /** Without its accents, a word of its own: never taken for the accented one. */
+        private val OTHER_WORDS =
+            setOf("attache", "divorce", "expose", "lame", "mate", "pate", "pique", "resume", "resumes", "rose", "sake")
+
+        /** Letters that don't come apart into a plain one and an accent, and the keys they are on. */
+        private const val JOINED = "ßæœøłđðı"
+        private const val JOINED_KEYS = "saoolddi"
+
         private val NO_CONTEXT = Context(emptyMap(), 0.0)
 
-        /** A word's letters as indices 0-25, or null if it has none or has non-ASCII letters. */
+        /** The plain letter of [c], index 0-25: its own, or the one it has an accent on. -1 if none. */
+        fun letterOf(c: Char): Int {
+            if (c < '\u0080') return Layout.index(c)
+            if (!c.isLetter()) return -1
+            val joined = JOINED.indexOf(c.lowercaseChar())
+            if (joined >= 0) return Layout.index(JOINED_KEYS[joined])
+            return Layout.index(Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0])
+        }
+
+        /** [w] with its letters' accents off: "Café" as "Cafe". */
+        fun plain(w: String): String {
+            if (w.all { it < '\u0080' }) return w
+            return String(CharArray(w.length) {
+                val l = if (w[it] < '\u0080') -1 else letterOf(w[it])
+                if (l < 0) w[it] else if (w[it].isUpperCase()) 'A' + l else 'a' + l
+            })
+        }
+
+        /**
+         * A word's letters as indices 0-25, without their accents; null if it has
+         * none, or has one that isn't on the keys (Greek, say).
+         */
         fun keyOf(w: String?): ByteArray? {
             if (w == null) return null
             val k = ByteArray(w.length)
             var n = 0
             for (c in w) {
-                val l = Layout.index(c)
+                val l = letterOf(c)
                 if (l >= 0) k[n++] = l.toByte() else if (c.isLetter()) return null
             }
             return if (n == 0) null else k.copyOf(n)
