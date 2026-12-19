@@ -53,6 +53,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.autofill:autofill:1.3.0") // how password managers are told what entries should look like
     testImplementation("junit:junit:4.13.2")
 }
 

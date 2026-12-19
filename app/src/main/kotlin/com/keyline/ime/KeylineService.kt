@@ -1,9 +1,12 @@
 package com.keyline.ime
 
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.content.ClipboardManager
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +15,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import com.keyline.R
@@ -170,6 +175,16 @@ class KeylineService :
 
     private lateinit var shortcuts: Shortcuts
 
+    // ---- the password manager's entries
+
+    private val logins = Logins(this, ::showLogins)
+
+    /** The view, and the entries over it. */
+    private var frame: KeyboardFrame? = null
+
+    /** The field has been typed in: entries make way for suggestions until it is empty again. */
+    private var typedHere = false
+
     // ---- the clipboard
 
     /** What was copied, kept for an hour (pinned, longer). */
@@ -247,7 +262,10 @@ class KeylineService :
         v.hideComma = Prefs.hideComma(this)
         v.clipHistory = clipHistory
         styleNavigationBar(v)
-        return v
+        return KeyboardFrame(v).also {
+            frame = it
+            showLogins()
+        }
     }
 
     /** The navigation bar in the keyboard's colour, with icons that show on it. */
@@ -290,6 +308,49 @@ class KeylineService :
 
     /** Never the full-screen landscape editor: the keyboard is small enough not to need it. */
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        // Entries may come before the keyboard shows, but never before this.
+        if (restarting) return
+        typedHere = false
+        logins.clear()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        logins.clear()
+    }
+
+    /** Android asks how the password manager's entries should look; null where there is no bar for them. */
+    @SuppressLint("UseRequiresApi") // that one is in AndroidX
+    @TargetApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        val onNumberPad = currentInputEditorInfo?.let { Field(it).base } == KeylineView.BASE_NUMBER
+        return if (onNumberPad) null else Logins.request(this)
+    }
+
+    /** The password manager's entries for the field, or none if they no longer apply. */
+    @SuppressLint("UseRequiresApi") // that one is in AndroidX
+    @TargetApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        logins.receive(response.inlineSuggestions)
+        return true
+    }
+
+    /** Shows the password manager's entries, if there are any, over the suggestions until something is typed. */
+    private fun showLogins() {
+        val frame = frame ?: return
+        if (logins.entries.isNotEmpty() && typedHere && isFieldEmpty()) typedHere = false
+        // Text just deleted can be put back, even if that was all of it.
+        val entries = if (typedHere || deleted != null) emptyList() else logins.entries
+        frame.show(entries, offeredCopy()?.text)
+    }
+
+    private fun isFieldEmpty(): Boolean {
+        val ic = currentInputConnection ?: return false
+        return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true
+    }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
@@ -1011,6 +1072,7 @@ class KeylineService :
         }
         view.setSuggestions(shown, highlight, visibleSlots, icon)
         view.setTapMarks(taps.map { it.x })
+        showLogins()
     }
 
     /** The word being typed as the field shows it. */
@@ -1277,6 +1339,7 @@ class KeylineService :
 
     private fun noteOwnEdit() {
         deleted = null
+        typedHere = true
         lastOwnEdit = SystemClock.uptimeMillis()
     }
 
