@@ -62,7 +62,8 @@ It also gives names their capitals: "github" becomes GitHub, "london" London and
 "i" I. Names that are everyday words too, like Brave, stay as typed.
 
 Where both spellings are in use, accents are offered, not added: "cafe" stays, with
-café next to it in the bar. "nestle" isn't a word, so it becomes Nestlé. Once
+café next to it in the bar. "nestle" isn't a word, so it becomes Nestlé,
+as "pokemon" becomes Pokémon. Once
 you've picked an accented spelling more often than the plain one, and at least twice,
 it is the one boxed. Words that mean something else without their accents, like resume
 and rose, always stay as typed.

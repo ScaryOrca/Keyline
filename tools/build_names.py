@@ -4,7 +4,8 @@ app/src/main/assets/words.txt.
 
 A name the dictionary has in lower case gets its own spelling, and one it lacks
 is added. Accented words go in next to their plain spelling, less common than it
-so that it stays the first choice; a name's plain spelling gets its capitals.
+so that it stays the first choice, or replace it if marked with =; a name's plain
+spelling gets its capitals.
 How common each is comes from wordfreq's English list (data licensed CC BY-SA
 4.0), which is newer than the subtitles words.txt is built from; a name is never
 made rarer than it was, or than the dictionary's rarest word. Run it after
@@ -80,9 +81,9 @@ def main(freq_file, words_file):
     spelled = {w.lower(): w for w in words}
     freq = frequencies(freq_file)
     names = [l.partition("\t") for l in entries(NAMES)]
-    accented = entries(ACCENTED)
+    accented = [(l.lstrip("="), l.startswith("=")) for l in entries(ACCENTED)]
     # Without the names, whose counts this changes, so that a second run agrees.
-    ours = {name.lower() for name, _, _ in names} | {w.lower() for w in accented}
+    ours = {name.lower() for name, _, _ in names} | {w.lower() for w, _ in accented}
     total, rarest = sum(n for w, n in words.items() if w.lower() not in ours), min(words.values())
 
     added = respelled = 0
@@ -96,11 +97,13 @@ def main(freq_file, words_file):
         if "'" in name:
             words.pop(name.lower().replace("'", ""), None)  # "mcdonalds", typed the same
 
-    for word in accented:
-        words.pop(word, None)
+    for word, only in accented:
+        old = words.pop(word, 0)
         count = max(rarest, round(freq.get(word.lower(), 0) * total))
         base = spelled.get(plain(word).lower())
-        if base in words:
+        if only:
+            count = max(count, old, words.pop(base, 0))
+        elif base in words:
             if word != word.lower() and base == base.lower():
                 words[plain(word)] = words.pop(base)
                 base = spelled[base] = plain(word)

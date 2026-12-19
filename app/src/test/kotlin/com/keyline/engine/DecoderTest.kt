@@ -363,6 +363,9 @@ class DecoderTest {
     @Test
     fun accentsAreAddedWhenThePlainLettersAreNoWord() {
         assertEquals("Nestlé", corrected("nestle"))
+        assertEquals("Pokémon", corrected("pokemon"))
+        assertEquals("Beyoncé", corrected("beyonce"))
+        assertEquals("Pokémon", best(taps("pokemon")))
         assertEquals("muñequita", corrected("muñequita"))
         lm.learn("Zbyněk", null)
         assertEquals("zbyněk", corrected("zbynek"))

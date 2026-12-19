@@ -3,6 +3,8 @@
 # commoner than that: the plain one is what space types, until the accented one
 # has been picked.
 #
+# With = before it, the accented spelling is the only one, so the plain one becomes it.
+#
 # Leave out foreign words that English doesn't use, and rare ones whose plain
 # letters are a likely typo for something else ("precis" for "precise"). A name
 # whose plain spelling is far commoner (Jesus, Mexico) is left for the user to teach.
@@ -93,7 +95,7 @@ Amélie
 André
 Andrés
 Atlético
-Beyoncé
+=Beyoncé
 Björk
 Björn
 Bogotá
@@ -149,7 +151,7 @@ Núñez
 Pelé
 Peña
 Pérez
-Pokémon
+=Pokémon
 Québec
 Ramírez
 Ramón

@@ -4413,7 +4413,7 @@ closely	8176
 kang	8176
 pearl	8175
 soccer	8169
-Pokemon	8159
+Pokémon	8159
 adrian	8159
 priority	8157
 shouts	8155
@@ -7880,7 +7880,6 @@ revving	3566
 transform	3563
 hospitality	3562
 shelby	3562
-Pokémon	3561
 Porsche	3561
 brooks	3561
 survey	3561
@@ -12772,6 +12771,7 @@ drugstore	1667
 lenses	1667
 obstruction	1667
 tainted	1667
+Beyoncé	1666
 Motorola	1666
 envious	1666
 gertrude	1666
@@ -26384,7 +26384,6 @@ strategist	486
 tripled	486
 vandals	486
 violette	486
-Beyonce	485
 Blythe	485
 Diwali	485
 aced	485
@@ -26413,7 +26412,6 @@ redecorating	485
 referral	485
 sodomy	485
 tunic	485
-Beyoncé	484
 applauded	484
 arnaud	484
 bleats	484
