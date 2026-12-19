@@ -100,7 +100,8 @@ class Decoder(
 
         val table = Array(n) { FloatArray(Layout.LETTERS) }
         val literal = StringBuilder(n)
-        var literalScore = OOV_LOG_PRIOR
+        val literalPrior = if (taps.all { it.isExact }) OOV_LOG_PRIOR else OOV_LOG_PRIOR_STRIP
+        var literalScore = literalPrior
         var lowestBest = Float.MAX_VALUE // the weakest tap's best letter, for the extra-tap bound
         val droppable = BooleanArray(n)
         val upTo = DoubleArray(n + 1) // the most likelihood taps 0..k-1 can give, for the split bounds
@@ -129,7 +130,7 @@ class Decoder(
         val editCost = if (keys) KEY_EDIT else editPenalty
 
         // No word can score more likelihood than the best letter for every tap.
-        val maxLikelihood = literalScore - OOV_LOG_PRIOR
+        val maxLikelihood = literalScore - literalPrior
         // Nor, with one tap left out, more than that less the weakest tap that can go.
         val maxWithoutOne =
             if (lowestBest == Float.MAX_VALUE) Double.NEGATIVE_INFINITY else maxLikelihood - lowestBest
@@ -203,8 +204,7 @@ class Decoder(
     /** Always offers the literal string, in its place by score, unless it is a word already. */
     private fun addLiteral(list: MutableList<Candidate>, literal: String, score: Double, max: Int) {
         if (list.any { it.word.equals(literal, ignoreCase = true) }) return
-        val known = languageModel.find(literal)
-        if (known >= 0 && !languageModel.isBlocked(known)) return
+        if (languageModel.knows(literal)) return
         val c = Candidate(literal, score, Kind.LITERAL)
         val at = placeFor(list, score)
         if (at == list.size || list.size < max) {
@@ -275,6 +275,12 @@ class Decoder(
 
         /** Log prior of a string that is not in the vocabulary. */
         private const val OOV_LOG_PRIOR = -18.0
+
+        /**
+         * The same for taps on the strip, whose nearest letters are seldom the ones
+         * meant: they win only when no word is anywhere near.
+         */
+        private const val OOV_LOG_PRIOR_STRIP = -38.0
 
         /** Log likelihood of an exact tap for any letter but the one picked. */
         private const val EXACT_MISS = -40f

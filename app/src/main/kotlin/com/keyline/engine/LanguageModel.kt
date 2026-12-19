@@ -76,8 +76,14 @@ class LanguageModel {
 
     fun word(i: Int): String = words[i]
 
-    /** Whether the user has forgotten this word: it is not to be suggested. */
-    fun isBlocked(i: Int): Boolean = blocked[i]
+    /**
+     * Whether this word is not to be suggested: the user has forgotten it, or it isn't
+     * in the dictionary and all they wrote of it was taken back ([unlearn]).
+     */
+    fun isBlocked(i: Int): Boolean = blocked[i] || (userCount[i] == 0 && baseP[i] == 0.0)
+
+    /** Whether [w] is a word, in any case, that the user hasn't forgotten. */
+    fun knows(w: String): Boolean = find(w).let { it >= 0 && !isBlocked(it) }
 
     /** log P0(w): the context-free prior. */
     fun logPrior(i: Int): Float = logP0[i]
@@ -186,7 +192,7 @@ class LanguageModel {
         context(prev).seen.entries
             .sortedByDescending { it.value }
             .asSequence()
-            .filterNot { blocked[it.key] }
+            .filterNot { isBlocked(it.key) }
             .take(k)
             .map { words[it.key] }
             .toMutableList()

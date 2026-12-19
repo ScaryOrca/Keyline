@@ -22,12 +22,14 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   of it, word pairs from a sentence corpus (the 160 commonest followers of about
   10k words), then the user's own word pairs, each Dirichlet-smoothed toward the
   level below. On held-out sentences typed with simulated taps, the corpus pairs
-  lift top-1 from 84.9% to 89.5%.
+  lift top-1 from 87.0% to 91.0%.
 - **Search** (`engine/Decoder.kt`): each tap is scored against all 26 letters
   once, then every word of the right length is a sum of table lookups.
   Completions score longer words on their first `n` letters. An upper bound on
   likelihood prunes most words before scoring. The literal string (the best
-  letter for each tap) is always offered.
+  letter for each tap) is always offered. On the strip it is the first choice only
+  when no word is anywhere near: ranked as an ordinary rare word, it was chosen
+  over the right word 1 to 2% of the time.
 - **Slips**: one skipped letter (a word one longer than the taps) or one extra
   tap (a word one shorter) is forgiven at a fixed cost (log −6), on the word's
   best alignment, for 3 or more taps. In simulation with 15% of words slipped,
@@ -35,8 +37,8 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   of top-1 on clean typing. Letters picked exactly are never treated as slips.
 - **Missed spaces**: for 4 or more taps, every split into two words is tried,
   the second word in the context of the first, at a cost (log −4) for the
-  missing space. On held-out sentences this fixes half of simulated missed
-  spaces, and splits 1 in 2,000 ordinary words wrongly.
+  missing space. On held-out sentences this fixes about 70% of simulated
+  missed spaces, and splits about 1 in 1,400 ordinary words wrongly.
 - **Learning**: every accepted word updates word and bigram counts and, tap by
   tap, the touch model's bias and spread. So the keyboard adapts to how you aim.
   Password fields and fields that ask for no personalized learning (incognito
@@ -52,7 +54,8 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
 (OpenSubtitles 2018, content licensed CC-BY-SA-4.0). The script rebuilds
 contractions ("don't", "I'm") that the corpus splits apart; these are typed
 without the apostrophe. It also leaves out 21 common misspellings the subtitles
-carry ("untill", "realy", "wich"), so autocorrect fixes them.
+carry ("untill", "realy", "wich") and 25 contractions without their apostrophe
+("dont", "im"), so autocorrect fixes them.
 
 That list is lower-case, so `tools/build_capitals.py` then gives proper nouns
 their capitals from the Tatoeba sentences: a word written one capitalized way
@@ -71,7 +74,7 @@ the dictionary after the capitals, as common as they are in
 [wordfreq](https://github.com/rspeer/wordfreq), which is newer than the
 subtitles. To add a name, put it in the list and run that script. The names don't
 change how well other words are typed: on held-out sentences the strip's first
-choice is right 90.7% of the time with or without them.
+choice is right as often with them as without.
 
 The keyboard also learns capitals from you: a word of your own (or a rare one,
 past about the 10,000 commonest) that you capitalize with shift away from a

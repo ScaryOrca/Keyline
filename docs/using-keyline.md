@@ -6,6 +6,8 @@ Settings mentioned here are in the Keyline app.
 
 - Tap roughly where the letters are. Space accepts the boxed word; tapping a
   suggestion picks it. Drag the bar sideways to see more.
+- To the left of the boxed word are the letters nearest your taps, when they
+  differ. Tap them to keep them, and they are learned as a word.
 - Hold, then slide, to pick one exact letter, for names and new words. Slide up
   while holding to reach a row of numbers and punctuation. Its last option, ★,
   opens the emoji picker.
@@ -47,8 +49,8 @@ next to space where it helps. Number, phone and date fields open on a number pad
 ### Autocorrect
 
 When the letters typed aren't a word and a likelier word is a slip away, the bar
-boxes that word, and space or punctuation types it. What you typed is the next
-suggestion, to keep it. Backspace straight after a correction takes it back, and
+boxes that word, and space or punctuation types it. What you typed is to its
+left, to keep it. Backspace straight after a correction takes it back, and
 space then keeps your spelling and learns it.
 
 It adds missed apostrophes: "dont" becomes don't and "im" I'm. "its", "were" and

@@ -237,6 +237,30 @@ class DecoderTest {
         assertEquals("tomorrow", corrected("tomorow"))
     }
 
+    /** However well aimed the taps before, a real word beats the letters nearest the taps. */
+    @Test
+    fun stripPrefersAWordToItsNearestLetters() {
+        assertEquals("keyboard", best(taps("leyyiwfe")))
+        repeat(40) { for (l in 0 until Layout.LETTERS) touch.observe(Layout.x(l), l) }
+        assertEquals("keyboard", best(taps("keuboard")))
+        assertEquals("yesterday", best(taps("yesterdsu")))
+        assertNotEquals("leyyiwfe", best(taps("leyyiwfe")))
+        assertEquals("leyyiwfe", decode(taps("leyyiwfe")).literal) // still there to pick
+    }
+
+    @Test
+    fun aWordTakenBackIsNoLongerOne() {
+        lm.learn("keuboard", null)
+        assertEquals("keuboard", corrected("keuboard"))
+        lm.unlearn("keuboard", null)
+        assertFalse(lm.knows("keuboard"))
+        assertEquals("keyboard", corrected("keuboard"))
+        lm.learn("keuboard", null)
+        lm.clearUserData()
+        assertEquals("keyboard", corrected("keuboard"))
+        assertTrue(lm.knows("keyboard"))
+    }
+
     @Test
     fun autocorrectAddsAMissedApostrophe() {
         for (w in listOf("don't", "didn't", "isn't", "can't", "won't", "I'm", "I've", "you're", "that's")) {

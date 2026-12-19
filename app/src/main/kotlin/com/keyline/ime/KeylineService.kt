@@ -70,7 +70,7 @@ class KeylineService :
     /** The current taps were rebuilt from a word's letters, not really tapped. */
     private var tapsRebuilt = false
 
-    /** The letters as typed, while the bar's first word is an autocorrection of them. */
+    /** The letters as typed, while space would type an autocorrection of them. */
     private var typed: String? = null
 
     /**
@@ -101,6 +101,9 @@ class KeylineService :
     private class Slot(val text: String, val isEmoji: Boolean = false)
 
     private var slots: List<Slot> = emptyList()
+
+    /** The slot space takes while a word is typed: the second, if the letters as typed are to its left. */
+    private var bestSlot = 0
 
     /** The slots offer next words, punctuation or a copy, not readings of a word being typed. */
     private var slotsArePunctuation = false
@@ -814,7 +817,7 @@ class KeylineService :
         val mark = slotsArePunctuation && slot >= predictionCount // predictions can be forgotten
         if (held.isEmoji || held.text.isEmpty() || mark || pendingForget != null) return
         val words = engine.decoder?.languageModel ?: return
-        if (words.find(held.text) < 0) return // not a known word: nothing to forget
+        if (!words.knows(held.text)) return // nothing to forget
         pendingForget = held.text
         view.setSuggestions(arrayOf(getString(R.string.forget_word, held.text), getString(R.string.keep_word)), 0, 2)
     }
@@ -830,17 +833,18 @@ class KeylineService :
         clipShown = null
         predictionCount = 0
         slotsArePunctuation = taps.isEmpty()
+        bestSlot = 0
 
         var highlight = -1
         var visibleSlots = 3
         val copy = offeredCopy()
         if (taps.isNotEmpty()) {
-            highlight = 0
             slots = readings()
+            highlight = bestSlot
             // A reopened word stays exactly as written until the user changes it.
             // An autocorrected word shows as typed until space swaps it.
             if (resumedWord == null) {
-                currentInputConnection?.setComposingText(applyCase(typed ?: slots[0].text, wordShift), 1)
+                currentInputConnection?.setComposingText(applyCase(typed ?: slots[bestSlot].text, wordShift), 1)
             }
         } else if (copy != null) {
             // Just copied: offered to paste, alone in the bar.
@@ -880,7 +884,10 @@ class KeylineService :
         view.setTapMarks(taps.map { it.x })
     }
 
-    /** What the taps may mean, the one space takes first, with emoji for it. */
+    /**
+     * What the taps may mean, with emoji for the likeliest: the letters as typed,
+     * then what space takes ([bestSlot]), unless that is the same, then the others.
+     */
     private fun readings(): List<Slot> {
         val decoder = engine.decoder
         if (decoder == null) {
@@ -916,16 +923,18 @@ class KeylineService :
         val emoji = if (field.exact) emptyList() else emojiFor(words[0])
         // At a sentence start "london" is already London: nothing to take back.
         if (fix != null && applyCase(fix, wordShift) != applyCase(literal, wordShift)) typed = literal
+        // The letters as typed (on the strip, those nearest the taps), so a tap keeps them.
+        val raw = typed ?: literal.takeIf { resumedWord == null && !exact && !it.equals(words[0], ignoreCase = true) }
+        bestSlot = if (raw != null) 1 else 0
         return buildList {
+            raw?.let { add(Slot(it)) }
             add(Slot(words[0]))
-            // The letters as typed right after an autocorrection of them, so a tap keeps them.
-            typed?.let { add(Slot(it)) }
             // Capitals taken back by backspace: still offered.
             val offered = spelled.takeIf { keepTyped }
             offered?.let { add(Slot(it)) }
             // The first emoji near the front, to show without scrolling, the others at the end.
             emoji.take(1).mapTo(this) { Slot(it, isEmoji = true) }
-            words.drop(1).filter { it != typed && it != offered }.mapTo(this) { Slot(it) }
+            words.drop(1).filter { !it.equals(raw, ignoreCase = true) && it != offered }.mapTo(this) { Slot(it) }
             emoji.drop(1).mapTo(this) { Slot(it, isEmoji = true) }
         }
     }
@@ -944,7 +953,7 @@ class KeylineService :
     private fun withApostropheFixed(decoder: Decoder, result: Decoder.Result, typed: String): String? {
         val words = decoder.languageModel
         ownSpelling(words, typed)?.let { return it }
-        if (words.find(typed) >= 0) return null
+        if (words.knows(typed)) return null
         if ((result.words + result.completions).any { it.word.startsWith(typed, ignoreCase = true) }) return null
         val ending = typed.substring(typed.lastIndexOf('\''))
         fun fits(word: String) = ' ' !in word && word.endsWith(ending) && word.count { it == '\'' } == apostrophes.size
@@ -974,9 +983,9 @@ class KeylineService :
         return decoder.languageModel.predict(prev, MAX_PREDICTIONS)
     }
 
-    /** The first suggestion: what space, enter or punctuation will commit. */
+    /** The boxed suggestion: what space, enter or punctuation will commit. */
     private fun currentBest(): String? =
-        if (slotsArePunctuation) null else slots.firstOrNull()?.text?.ifEmpty { null }
+        if (slotsArePunctuation) null else slots.getOrNull(bestSlot)?.text?.ifEmpty { null }
 
     // ------------------------------------------------------------ committing
 
