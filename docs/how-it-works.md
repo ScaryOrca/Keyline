@@ -76,6 +76,11 @@ subtitles. To add a name, put it in the list and run that script. The names don'
 change how well other words are typed: on held-out sentences the strip's first
 choice is right as often with them as without.
 
+`tools/accented.txt` lists words and names written with accents (café, José), which the
+same script adds. Accented letters count as the plain letter on their key, so a word
+and its accented spelling fit the same taps. The plain one is listed as commoner, so
+it comes first until you have picked the other more.
+
 The keyboard also learns capitals from you: a word of your own (or a rare one,
 past about the 10,000 commonest) that you capitalize with shift away from a
 sentence start is suggested with its capital from then on. Common words keep

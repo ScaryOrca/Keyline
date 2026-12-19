@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Put the names in tools/names.txt into app/src/main/assets/words.txt.
+"""Put the names in tools/names.txt, and the words in tools/accented.txt, into
+app/src/main/assets/words.txt.
 
 A name the dictionary has in lower case gets its own spelling, and one it lacks
-is added. How common each is comes from wordfreq's English list (data licensed
-CC BY-SA 4.0), which is newer than the subtitles words.txt is built from; a name
-is never made rarer than it was, or than the dictionary's rarest word. Run it
-after build_capitals.py and before build_bigrams.py. Running it again changes
-nothing.
+is added. Accented words go in next to their plain spelling, less common than it
+so that it stays the first choice; a name's plain spelling gets its capitals.
+How common each is comes from wordfreq's English list (data licensed CC BY-SA
+4.0), which is newer than the subtitles words.txt is built from; a name is never
+made rarer than it was, or than the dictionary's rarest word. Run it after
+build_capitals.py and before build_bigrams.py. Running it again changes nothing.
 
 Usage: python3 tools/build_names.py large_en.msgpack.gz \\
            app/src/main/assets/words.txt
@@ -15,8 +17,11 @@ Usage: python3 tools/build_names.py large_en.msgpack.gz \\
 import gzip
 import os
 import sys
+import unicodedata
 
-NAMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.txt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+NAMES = os.path.join(HERE, "names.txt")
+ACCENTED = os.path.join(HERE, "accented.txt")
 
 
 def unpack(data):
@@ -59,15 +64,25 @@ def frequencies(path):
     return {w: 10 ** (-i / 100) for i, words in enumerate(buckets) for w in words}
 
 
+def entries(path):
+    return [l.rstrip("\n") for l in open(path, encoding="utf-8") if l.strip() and not l.startswith("#")]
+
+
+def plain(word):
+    """The word without its accents."""
+    letters = unicodedata.normalize("NFD", word.replace("ø", "o").replace("Ø", "O"))
+    return "".join(c for c in letters if not unicodedata.combining(c))
+
+
 def main(freq_file, words_file):
     lines = [l.rstrip("\n").split("\t") for l in open(words_file, encoding="utf-8")]
     words = {w: int(n) for w, n in lines}
     spelled = {w.lower(): w for w in words}
     freq = frequencies(freq_file)
-    names = [l.rstrip("\n").partition("\t") for l in open(NAMES, encoding="utf-8")
-             if l.strip() and not l.startswith("#")]
+    names = [l.partition("\t") for l in entries(NAMES)]
+    accented = entries(ACCENTED)
     # Without the names, whose counts this changes, so that a second run agrees.
-    ours = {name.lower() for name, _, _ in names}
+    ours = {name.lower() for name, _, _ in names} | {w.lower() for w in accented}
     total, rarest = sum(n for w, n in words.items() if w.lower() not in ours), min(words.values())
 
     added = respelled = 0
@@ -81,10 +96,21 @@ def main(freq_file, words_file):
         if "'" in name:
             words.pop(name.lower().replace("'", ""), None)  # "mcdonalds", typed the same
 
+    for word in accented:
+        words.pop(word, None)
+        count = max(rarest, round(freq.get(word.lower(), 0) * total))
+        base = spelled.get(plain(word).lower())
+        if base in words:
+            if word != word.lower() and base == base.lower():
+                words[plain(word)] = words.pop(base)
+                base = spelled[base] = plain(word)
+            count = min(count, words[base] - 1)
+        words[word] = count
+
     with open(words_file, "w", encoding="utf-8") as f:
         for w, n in sorted(words.items(), key=lambda kv: (-kv[1], kv[0])):
             f.write(f"{w}\t{n}\n")
-    print(f"added {added} names, respelled {respelled}")
+    print(f"added {added} names, respelled {respelled}; {len(accented)} accented words")
 
 
 if __name__ == "__main__":

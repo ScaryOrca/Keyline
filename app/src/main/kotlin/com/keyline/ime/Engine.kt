@@ -39,7 +39,8 @@ class Engine private constructor(private val app: Context) {
     }
 
     /** Emoji to suggest for [word], best first; empty if none (or not loaded yet). */
-    fun emojiFor(word: String?): Array<String> = word?.let { emojiKeywords[it.lowercase()] } ?: emptyArray()
+    fun emojiFor(word: String?): Array<String> =
+        word?.lowercase()?.let { emojiKeywords[it] ?: emojiKeywords[LanguageModel.plain(it)] } ?: emptyArray()
 
     /** Runs [action] on the main thread once the dictionary is loaded. */
     fun whenReady(action: () -> Unit) {

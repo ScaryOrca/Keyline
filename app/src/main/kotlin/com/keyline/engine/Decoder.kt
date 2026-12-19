@@ -49,6 +49,8 @@ class Decoder(
          * extra tap.
          */
         val near: Boolean,
+        /** The accented letter picked by holding the key, lower case: certain, unlike the key alone. */
+        val accent: Char? = null,
     ) {
         val isExact: Boolean
             get() = exact >= 0
@@ -56,6 +58,14 @@ class Decoder(
         companion object {
             /** A key pressed on the full keyboard, which may have been a neighbour. */
             fun key(letter: Int) = Tap(Layout.x(letter), letter, near = true)
+
+            /** A letter of a word from the full keyboard's keys, plain or with an accent; null for other characters. */
+            fun key(c: Char): Tap? {
+                val letter = LanguageModel.letterOf(c)
+                if (letter < 0) return null
+                val accent = c.lowercaseChar().takeIf { Layout.index(it) < 0 }
+                return Tap(Layout.x(letter), letter, near = true, accent)
+            }
 
             fun at(x: Float) = Tap(x, -1, near = false)
 
@@ -83,7 +93,7 @@ class Decoder(
         val words: List<Candidate>,
         /** Longer words that begin with an interpretation of the taps, best first. */
         val completions: List<Candidate>,
-        /** The most likely letter for each tap. */
+        /** The most likely letter for each tap, with any accent it was given. */
         val literal: String,
     ) {
         fun best(): Candidate? = words.firstOrNull()
@@ -115,7 +125,7 @@ class Decoder(
             val t = taps[i]
             val row = table[i]
             when {
-                t.near -> NEAR[t.exact].copyInto(row)
+                t.near && t.accent == null -> NEAR[t.exact].copyInto(row)
                 t.isExact -> {
                     row.fill(EXACT_MISS)
                     row[t.exact] = 0f
@@ -124,10 +134,10 @@ class Decoder(
             }
             var best = 0
             for (l in 1 until Layout.LETTERS) if (row[l] > row[best]) best = l
-            literal.append('a' + best)
+            literal.append(t.accent ?: ('a' + best))
             literalScore += row[best]
             upTo[i + 1] = upTo[i] + row[best]
-            droppable[i] = !t.isExact || t.near // a letter picked on purpose is never a slip
+            droppable[i] = !t.isExact || (t.near && t.accent == null) // a letter picked on purpose is never a slip
             if (droppable[i]) lowestBest = min(lowestBest, row[best])
         }
         val edits = n >= MIN_TAPS_FOR_EDIT && editPenalty > Double.NEGATIVE_INFINITY
@@ -359,13 +369,20 @@ class Decoder(
          * What space should type instead of the letters pressed, for autocorrect on the
          * full keyboard: the best whole word, if the letters aren't a word themselves
          * and it's likelier than them as typed. A word of exactly those letters, but for
-         * an apostrophe ("im" for "I'm"), comes before any other. Null to keep them.
+         * an apostrophe or accents ("im" for "I'm"), comes before any other. Accents typed
+         * are never taken off. Null to keep the letters.
          */
         fun autocorrection(r: Result): Candidate? {
             // No literal candidate means the letters are a word: keep them.
             val literal = r.words.firstOrNull { it.kind == Kind.LITERAL } ?: return null
-            val word = r.words.firstOrNull { it.kind == Kind.WORD && it.word.replace("'", "").equals(r.literal, true) }
-                ?: r.words.firstOrNull { it.kind == Kind.WORD || it.kind == Kind.SPLIT } ?: return null
+            val letters = LanguageModel.plain(r.literal)
+            val accents = r.literal.filter { Layout.index(it) < 0 }
+            val words = r.words.filter { c ->
+                (c.kind == Kind.WORD || c.kind == Kind.SPLIT) && accents.all { it in c.word.lowercase() }
+            }
+            val word = words.firstOrNull {
+                it.kind == Kind.WORD && LanguageModel.plain(it.word).replace("'", "").equals(letters, true)
+            } ?: words.firstOrNull() ?: return null
             if (literal.word != r.literal) return null
             if (r.literal.length < 2) return null // "u" or "x" is meant as typed
             return word.takeIf { it.score > literal.score }

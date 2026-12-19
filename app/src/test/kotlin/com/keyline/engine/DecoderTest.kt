@@ -329,4 +329,60 @@ class DecoderTest {
         assertEquals(loaded.size, lm.size)
         for (i in 0 until lm.size) assertEquals(lm.word(i), loaded.logPrior(loaded.find(lm.word(i))), lm.logPrior(i), 0f)
     }
+
+    @Test
+    fun accentedLettersAreOnTheirPlainKeys() {
+        assertEquals("cafe", LanguageModel.plain("café"))
+        assertEquals("Zoe SORENSEN strase", LanguageModel.plain("Zoë SØRENSEN straße"))
+        assertEquals(letters("jalapeno"), letters("jalapeño"))
+        assertEquals(null, LanguageModel.keyOf("кафе"))
+        assertEquals(null, LanguageModel.keyOf("καφέ"))
+    }
+
+    @Test
+    fun plainSpellingComesFirstUntilTheAccentedOneIsPicked() {
+        assertEquals("fiance", best(taps("fiance")))
+        assertEquals(listOf("café"), lm.otherAccents("cafe"))
+        assertEquals(listOf("cafe"), lm.otherAccents("café"))
+        assertEquals("cafe", corrected("cafe"))
+        assertEquals(null, lm.preferredAccents("cafe"))
+        repeat(2) { lm.learn("café", null) }
+        assertEquals("café", lm.preferredAccents("cafe"))
+        assertEquals("café", savedAndLoaded().preferredAccents("cafe"))
+        repeat(2) { lm.learn("cafe", null) }
+        assertEquals(null, lm.preferredAccents("cafe"))
+    }
+
+    @Test
+    fun wordsThatMeanSomethingElseKeepTheirLetters() {
+        repeat(5) { lm.learn("résumé", null) }
+        assertEquals(null, lm.preferredAccents("resume"))
+        assertEquals(listOf("résumé"), lm.otherAccents("resume"))
+    }
+
+    @Test
+    fun accentsAreAddedWhenThePlainLettersAreNoWord() {
+        assertEquals("Nestlé", corrected("nestle"))
+        assertEquals("muñequita", corrected("muñequita"))
+        lm.learn("Zbyněk", null)
+        assertEquals("zbyněk", corrected("zbynek"))
+    }
+
+    @Test
+    fun accentsTypedAreKept() {
+        fun fixed(typed: String): String {
+            val result = decoder.decode(typed.mapNotNull(Tap::key), null, 6, 4)
+            assertEquals(typed, result.literal)
+            return Decoder.autocorrection(result)?.word ?: typed
+        }
+        for (word in listOf("café", "thé", "ñandu")) assertEquals(word, fixed(word))
+        assertEquals("jalapeño", fixed("jalspeño"))
+    }
+
+    @Test
+    fun wordsFollowAnAccentedOneAsThePlainOne() {
+        loadPairs()
+        assertTrue(lm.predict("cafe", 3).isNotEmpty())
+        assertEquals(lm.predict("cafe", 3), lm.predict("café", 3))
+    }
 }

@@ -388,7 +388,7 @@ class KeylineService :
             else -> KeylineView.SHIFT_OFF
         }
         capitals.clear()
-        word.filter { Layout.index(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
+        word.filter { LanguageModel.letterOf(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
         apostrophes.clear()
         apostrophes += apostrophesOf(word)
         // Lower case if that loses nothing; "GitHub" stays as it is.
@@ -537,12 +537,16 @@ class KeylineService :
      */
     override fun onKeyLetter(letter: Char) {
         noteOwnEdit()
+        typeOnKeys(Decoder.Tap.key(letter - 'a'), letter)
+    }
+
+    private fun typeOnKeys(tap: Decoder.Tap, letter: Char) {
         val capital = shift != KeylineView.SHIFT_OFF
         resumeOnKeys()
         val fits = taps.isEmpty() || typedOnKeys() || capital == (wordShift == KeylineView.SHIFT_LOCK)
         val full = taps.size >= Decoder.MAX_TAPS // too long to decode: the rest as is
         if (!field.isPassword && fits && !full && (taps.isNotEmpty() || !wordCharBeforeCursor())) {
-            addTap(Decoder.Tap.key(letter - 'a'))
+            addTap(tap)
             return
         }
         forgetLastEdit()
@@ -556,7 +560,7 @@ class KeylineService :
     private fun resumeOnKeys() {
         val word = resumedWord ?: return
         taps.clear()
-        LanguageModel.keyOf(word)?.mapTo(taps) { Decoder.Tap.key(it.toInt()) }
+        word.mapNotNullTo(taps) { Decoder.Tap.key(it) }
         tapsRebuilt = true
     }
 
@@ -616,11 +620,17 @@ class KeylineService :
         noteOwnEdit()
         val ic = currentInputConnection ?: return
         if (text == "'" && addApostrophe()) return
+        // An accented letter, from holding a key: in the word like any other.
+        val accented = text.singleOrNull()?.takeIf { view?.isFull == true }?.let { Decoder.Tap.key(it) }
+        if (accented?.accent != null) {
+            typeOnKeys(accented, text[0])
+            return
+        }
         // In addresses, a mark never brings a space ("www.example.com", "a@b.org").
         val endsWord = !field.exact && text.length == 1 && text in SENTENCE_PUNCTUATION
         // Mid-word, sentence punctuation ends the word ("word, "); other marks join it ("well-").
-        // An accented letter ("é" in "café") carries on the word as typed: it is
-        // kept, not accepted and learned as a word of its own.
+        // A letter not on the keys carries on the word as typed: it is kept, not
+        // accepted and learned as a word of its own.
         val letter = text.codePointCount(0, text.length) == 1 && Character.isLetter(text.codePointAt(0))
         val best = currentBest()
         // So does a mark that may be part of a shortcut ("w/o").
@@ -1037,6 +1047,9 @@ class KeylineService :
         val first = resumedWord ?: fix
             ?: literal.takeIf { it.isNotEmpty() && exact }
         var words = suggestionsFor(result, first)
+        // "café" right after "cafe", and the other way round; also if "cafe" is only the letters tapped.
+        val accents = listOf(words[0], result.literal).flatMap(decoder.languageModel::otherAccents).take(MAX_OTHER_ACCENTS)
+        if (accents.isNotEmpty()) words = (words.take(1) + accents + words.drop(1)).distinctBy { it.lowercase() }
         // After "don'", "don't" before the rest; and not the letters without the apostrophe.
         if (apostrophes.isNotEmpty()) {
             words = words.take(1) + words.drop(1).filter { it != result.literal }
@@ -1061,8 +1074,9 @@ class KeylineService :
         }
     }
 
-    /** The dictionary's spelling of [word], if it knows the word with other capitals. */
+    /** The spelling of [word] with the accents the user gives it, or the dictionary's capitals, if it has others. */
     private fun ownSpelling(words: LanguageModel, word: String): String? {
+        words.preferredAccents(word)?.let { return it }
         val i = words.find(word)
         return if (i < 0 || words.isBlocked(i)) null else words.word(i).takeIf { it != word }
     }
@@ -1280,6 +1294,9 @@ class KeylineService :
         /** Most suggestions shown for a word; the bar scrolls past the first few. */
         const val MAX_SUGGESTIONS = 8
         const val MAX_PREDICTIONS = 3
+
+        /** Most spellings of a word with other accents offered. */
+        const val MAX_OTHER_ACCENTS = 2
 
         /** Two spaces this close together end a sentence. */
         const val DOUBLE_SPACE_MS = 800L
