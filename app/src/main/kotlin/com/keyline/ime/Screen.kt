@@ -1,12 +1,15 @@
 package com.keyline.ime
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
+import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
@@ -17,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+import android.widget.ScrollView
 import android.widget.TextView
 import com.keyline.R
 import java.util.Locale
@@ -43,6 +47,20 @@ internal abstract class Screen : Activity() {
         styleFor(colors.isDark)
         styleWindow()
     }
+
+    override fun onStart() {
+        super.onStart()
+        // The theme and the settings may have been changed on another screen.
+        val colors = KeylineColors.of(this)
+        palette = SetupColors.of(colors)
+        styleFor(colors.isDark)
+        styleWindow()
+        repaint(findViewById(android.R.id.content))
+    }
+
+    protected fun open(screen: Class<out Activity>) = startActivity(Intent(this, screen))
+
+    protected fun whenLoaded(action: () -> Unit) = Engine.get(this).whenReady(action)
 
     /**
      * Does [paint] to the view now, and again each time the colors or the settings
@@ -102,20 +120,42 @@ internal abstract class Screen : Activity() {
     /**
      * [list], scrolling, edge to edge: it goes out of sight below the status bar,
      * which stays the plain background, but runs on under the navigation bar. [top]
-     * stays above it.
+     * stays above it, and [bottom] below, over the navigation bar or the keyboard.
      */
     @Suppress("DEPRECATION")
-    protected fun edgeToEdge(list: ViewGroup, top: View? = null): View = vertical().apply {
+    protected fun edgeToEdge(list: ViewGroup, top: View? = null, bottom: View? = null): View = vertical().apply {
         list.clipToPadding = false
         painted { fillWith(palette.bg) }
         if (top != null) addView(top)
         addView(list, LayoutParams(MATCH_PARENT, 0, 1f))
+        if (bottom != null) addView(bottom)
         setOnApplyWindowInsetsListener { v, insets ->
             v.setPadding(0, insets.systemWindowInsetTop, 0, 0)
-            list.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+            (bottom ?: list).setPadding(0, 0, 0, insets.systemWindowInsetBottom)
             insets
         }
     }
+
+    /** Shows a page under its [title], with a field to try the keyboard kept in sight below if [tryIt]. */
+    protected fun show(title: Int, tryIt: Boolean = false, page: LinearLayout.() -> Unit) {
+        val content = vertical().apply {
+            pad(0, 4, 0, 20)
+            page()
+        }
+        val list = ScrollView(this).apply { addView(content) }
+        setContentView(edgeToEdge(list, titleBar(title), if (tryIt) tryBar() else null))
+    }
+
+    private fun tryBar(): View = vertical().apply {
+        val line = View(context).painted { fillWith(palette.line) }
+        addView(line, LayoutParams(MATCH_PARENT, max(1, dp(1))))
+        addView(tryField(), inset(top = 10, bottom = 12))
+    }
+
+    protected fun tryField(): View = field(
+        R.string.setup_try,
+        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+    ).apply { maxLines = 3 }
 
     // ---------------------------------------------------------------- pieces
 
@@ -181,11 +221,15 @@ internal abstract class Screen : Activity() {
         minimumHeight = dp(56)
     }
 
-    protected fun titled(title: Int, sub: Int): View = vertical().apply {
-        addView(label(getString(title), 16, semibold) { it.text })
-        addView(label(getString(sub), 13, regular) { it.dim }.apply {
+    protected fun titled(title: Int, sub: Int): View = titled(getString(title)) { getString(sub) }
+
+    /** A name, and below it what [sub] gives, asked again at each repaint. */
+    protected fun titled(title: String, sub: () -> String): View = vertical().apply {
+        addView(label(title, 16, semibold) { it.text })
+        addView(label("", 13, regular) { it.dim }.apply {
             pad(0, 3, 0, 0)
             setLineSpacing(dp(1).toFloat(), 1f)
+            painted { sub().let { if (!text.contentEquals(it)) text = it } }
         })
     }
 
@@ -193,6 +237,61 @@ internal abstract class Screen : Activity() {
     protected fun link(title: Int, sub: Int, onClick: () -> Unit): View = row().apply {
         addView(titled(title, sub), fill())
         setOnClickListener { onClick() }
+    }
+
+    /** A setting that is one of a few: its name, and a button for each. */
+    protected fun <T> choice(
+        title: Int,
+        values: List<T>,
+        names: Map<T, Int>,
+        get: (Context) -> T,
+        set: View.(T) -> Unit,
+    ): View = vertical().apply {
+        pad(16, 14, 16, 16)
+        addView(label(getString(title), 16, semibold) { it.text }.apply { pad(0, 0, 0, 10) })
+        addView(segments(values, names, { get(context) }, set))
+    }
+
+    /** Buttons side by side, the one chosen in the accent. */
+    private fun <T> segments(values: List<T>, names: Map<T, Int>, get: () -> T, set: View.(T) -> Unit): View =
+        LinearLayout(this).apply {
+            for (value in values) {
+                val button = label(getString(names.getValue(value)), 13, semibold) {
+                    if (value == get()) it.accentText else it.text
+                }
+                button.gravity = Gravity.CENTER
+                button.maxLines = 1
+                button.painted {
+                    isSelected = value == get()
+                    fillWith(if (isSelected) palette.accent else palette.segment)
+                }
+                button.setOnClickListener {
+                    it.set(value)
+                    repaint(this)
+                }
+                addView(button, fill(dp(44)))
+            }
+        }
+
+    /** A setting: its name and what it does, and a square switch; the whole row toggles it. */
+    protected fun toggle(title: Int, sub: Int, get: (Context) -> Boolean, set: (Context, Boolean) -> Unit) = row().apply {
+        val switch = SquareSwitch(context, ::palette, get(context)).painted { on = get(context) }
+        addView(titled(title, sub), fill())
+        addView(switch, LayoutParams(dp(44), dp(24)).apply { leftMargin = dp(14) })
+        contentDescription = getString(title)
+        setOnClickListener {
+            switch.on = !switch.on
+            set(context, switch.on)
+        }
+    }
+
+    /** A tile's background, with an accent frame if it is the one chosen. */
+    protected fun View.frame(chosen: Boolean) {
+        shape().apply {
+            setColor(palette.surface)
+            setStroke(dp(2), if (chosen) palette.accent else palette.surface)
+        }
+        isSelected = chosen
     }
 
     /** A screen's name, after an arrow back. */

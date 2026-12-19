@@ -20,16 +20,55 @@
         </activity>
 
         <activity
+            android:name=".ime.AppearanceActivity"
+            android:exported="false"
+            android:label="@string/appearance"
+            android:parentActivityName=".ime.SetupActivity"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
+            android:name=".ime.KeyboardActivity"
+            android:exported="false"
+            android:label="@string/keyboard"
+            android:parentActivityName=".ime.SetupActivity"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
+            android:name=".ime.TypingActivity"
+            android:exported="false"
+            android:label="@string/typing"
+            android:parentActivityName=".ime.SetupActivity" />
+
+        <activity
+            android:name=".ime.BackupActivity"
+            android:exported="false"
+            android:label="@string/backup"
+            android:parentActivityName=".ime.SetupActivity" />
+
+        <activity
+            android:name=".ime.GesturesActivity"
+            android:exported="false"
+            android:label="@string/gestures"
+            android:parentActivityName=".ime.SetupActivity"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
+            android:name=".ime.AboutActivity"
+            android:exported="false"
+            android:label="@string/about"
+            android:parentActivityName=".ime.SetupActivity" />
+
+        <activity
             android:name=".ime.WordsActivity"
             android:exported="false"
             android:label="@string/words"
-            android:parentActivityName=".ime.SetupActivity" />
+            android:parentActivityName=".ime.TypingActivity" />
 
         <activity
             android:name=".ime.ShortcutsActivity"
             android:exported="false"
             android:label="@string/shortcuts"
-            android:parentActivityName=".ime.SetupActivity" />
+            android:parentActivityName=".ime.TypingActivity" />
 
         <service
             android:name=".ime.KeylineService"

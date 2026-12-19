@@ -98,7 +98,7 @@ noise of 0.4 of a key (one standard deviation).
 | Path | Contents |
 |---|---|
 | `app/src/main/kotlin/com/keyline/engine` | Decoder, language model and touch model, with no Android code |
-| `app/src/main/kotlin/com/keyline/ime` | The keyboard and the settings screen |
+| `app/src/main/kotlin/com/keyline/ime` | The keyboard and the settings screens |
 | `tools` | The simulator, and the scripts that build the word lists and emoji data |
 
 [Releasing](docs/releasing.md) covers the signing key and making a release.
