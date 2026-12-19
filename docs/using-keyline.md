@@ -14,13 +14,15 @@ Keyboard, Typing, Backup, Gestures and About.
   opens the emoji picker.
 - Swipe left to delete a word, and hold there to keep deleting, faster the longer
   you hold.
+- The bar then offers what you deleted, with a turning arrow: tap it to put it back,
+  until you type something else. Words deleted in a row come back together.
 - Swipe right for a space.
 - Swipe up for the full keyboard, and down on it to come back.
 - Swipe up and to the right for enter, if that is turned on.
 - Heading up shows a guide to where each swipe goes. The accent color runs along the line and
   reaches the circle when letting go will act. The guide can be turned off.
 - Sliding back to the start before letting go cancels a swipe, and no letter is
-  typed. A word already deleted stays deleted.
+  typed. A word already deleted stays deleted, until you put it back from the bar.
 - Mid-word, shift cycles the word through as typed, Capitalized and UPPER.
 
 Compact mode hides the bottom row. Shift moves to the top left, backspace and

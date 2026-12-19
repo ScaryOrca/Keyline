@@ -111,8 +111,8 @@ class KeylineService :
     /** The slots offer next words, punctuation or a copy, not readings of a word being typed. */
     private var slotsArePunctuation = false
 
-    /** With [slotsArePunctuation]: how many slots, from the first, are predicted next words. */
-    private var predictionCount = 0
+    /** With [slotsArePunctuation]: the slots that are predicted next words. */
+    private var predictions = IntRange.EMPTY
 
     /** A word the bar is asking whether to forget, after a long press on it. */
     private var pendingForget: String? = null
@@ -137,6 +137,25 @@ class KeylineService :
     )
 
     private var lastCommit: Commit? = null
+
+    /** The word being typed as it was, to carry on with. */
+    private class Word(
+        /** As shown in the field. */
+        val text: String,
+        val taps: List<Decoder.Tap>,
+        val capitals: List<Boolean>,
+        val apostrophes: List<Int>,
+        val prev: String?,
+        val shift: Int,
+        val capitalizedByUser: Boolean,
+        val resumed: String?,
+        val rebuilt: Boolean,
+        val keepTyped: Boolean,
+        val shiftBefore: ShiftState?,
+    )
+
+    /** Just deleted by swiping, and nothing done since: the bar offers to put it back. */
+    private var deleted: Deleted<Word>? = null
 
     /** A double space just turned "word " into "word. ". */
     private var periodJustAdded = false
@@ -276,6 +295,7 @@ class KeylineService :
         super.onStartInputView(info, restarting)
         resetWord()
         forgetLastEdit()
+        deleted = null
         field = Field(info)
         autocorrect = Prefs.autocorrect(this) && field.suitsAutocorrect
         view?.let {
@@ -293,6 +313,7 @@ class KeylineService :
         super.onFinishInputView(finishingInput)
         if (taps.isNotEmpty()) currentInputConnection?.finishComposingText()
         resetWord()
+        deleted = null
         engine.save()
     }
 
@@ -324,6 +345,11 @@ class KeylineService :
             currentInputConnection?.finishComposingText()
             resetWord()
             forgetLastEdit()
+            refresh()
+        }
+        // It moved away from where words were deleted: they no longer go there.
+        if (deleted != null && (newSelStart != newSelEnd || !atDeleted())) {
+            deleted = null
             refresh()
         }
         if (taps.isNotEmpty() || newSelStart != newSelEnd || candidatesStart >= 0) return
@@ -425,6 +451,7 @@ class KeylineService :
             clipHistory.add(text, System.currentTimeMillis())
             clipHistory.save()
         }
+        deleted = null // the copy is newer
         newCopy = Copy(text, sensitive, SystemClock.elapsedRealtime())
         clipPasted = null
         handler.removeCallbacks(clipExpiry)
@@ -699,21 +726,76 @@ class KeylineService :
     }
 
     override fun onDeleteWord() {
+        val earlier = deleted
         noteOwnEdit()
         val ic = currentInputConnection ?: return
         forgetLastEdit()
+        val before = ic.getTextBeforeCursor(Deleted.REACH, 0)?.toString()
         if (taps.isNotEmpty()) {
+            val word = wordBeingTyped()
+            if (before?.endsWith(word.text) == true) {
+                deleted = Deleted.from(before, before.dropLast(word.text.length), word)
+            }
             ic.commitText("", 1)
             resetWord()
             refresh()
             return
         }
-        val before = ic.getTextBeforeCursor(64, 0)
-        if (before.isNullOrEmpty()) return
-        val kept = before.dropLastWhile(Character::isWhitespace).dropLastWhile { !Character.isWhitespace(it) }
+        if (before.isNullOrEmpty()) {
+            deleted = earlier // held on past the start
+            return
+        }
+        val kept = withoutLastWord(before)
+        // Not over a selection, which putting the text back would replace.
+        if (ic.getSelectedText(0).isNullOrEmpty()) {
+            val now = Deleted.from<Word>(before, kept)
+            deleted = if (earlier?.isAt(before) == true) earlier.after(now) else now.takeIf { it.text.isNotBlank() }
+        }
         ic.deleteSurroundingText(before.length - kept.length, 0)
         autoCapitalize()
         refresh()
+    }
+
+    /** Whether the cursor is still where words were just deleted. */
+    private fun atDeleted(): Boolean {
+        val before = currentInputConnection?.getTextBeforeCursor(Deleted.REACH, 0) ?: return false
+        return deleted?.isAt(before.toString()) == true
+    }
+
+    /** Puts back what was deleted; a word that was being typed is again. */
+    private fun putBack(text: Deleted<Word>) {
+        val ic = currentInputConnection ?: return
+        val word = text.word
+        val finished = text.text.dropLast(word?.text?.length ?: 0)
+        if (finished.isNotEmpty()) ic.commitText(finished, 1)
+        if (word == null) {
+            autoCapitalize()
+            refresh()
+            return
+        }
+        ic.setComposingText(word.text, 1)
+        carryOnWith(word)
+        if (shift != KeylineView.SHIFT_LOCK) setShift(KeylineView.SHIFT_OFF)
+        refresh()
+    }
+
+    private fun wordBeingTyped() = Word(
+        textShown(), taps.toList(), capitals.toList(), apostrophes.toList(), prevWord, wordShift,
+        wordCapitalizedByUser, resumedWord, tapsRebuilt, keepTyped, shiftBeforeWord,
+    )
+
+    private fun carryOnWith(word: Word) {
+        resetWord()
+        taps += word.taps
+        capitals += word.capitals
+        apostrophes += word.apostrophes
+        prevWord = word.prev
+        wordShift = word.shift
+        wordCapitalizedByUser = word.capitalizedByUser
+        resumedWord = word.resumed
+        tapsRebuilt = word.rebuilt
+        keepTyped = word.keepTyped
+        shiftBeforeWord = word.shiftBefore
     }
 
     // ---------------------------------------------------------------- shift
@@ -778,7 +860,13 @@ class KeylineService :
     // ------------------------------------------------------- the suggestions
 
     override fun onSuggestion(slot: Int) {
+        val undo = deleted?.takeIf { slot == 0 && pendingForget == null }
+        val inPlace = undo != null && atDeleted()
         noteOwnEdit()
+        if (undo != null) {
+            if (inPlace) putBack(undo) else refresh() // the app has changed the text since
+            return
+        }
         pendingForget?.let { word ->
             // The bar is asking "Forget "word"?": slot 0 forgets, anything else keeps it.
             pendingForget = null
@@ -794,7 +882,7 @@ class KeylineService :
         when {
             picked.text.isEmpty() -> return
             picked.shortcut != null -> expand(picked.shortcut)
-            slotsArePunctuation && slot < predictionCount -> commitPrediction(picked.text)
+            slotsArePunctuation && slot in predictions -> commitPrediction(picked.text)
             picked.isEmoji -> {
                 // The word as it stands, a space, then the emoji: "pizza 🍕".
                 finishWord()
@@ -826,7 +914,7 @@ class KeylineService :
     override fun onSuggestionLongPress(slot: Int) {
         val view = view ?: return
         val held = slots.getOrNull(slot) ?: return
-        val mark = slotsArePunctuation && slot >= predictionCount // predictions can be forgotten
+        val mark = slotsArePunctuation && slot !in predictions // predictions can be forgotten
         if (held.isEmoji || held.shortcut != null || held.text.isEmpty() || mark || pendingForget != null) return
         val words = engine.decoder?.languageModel ?: return
         if (!words.knows(held.text)) return // nothing to forget
@@ -843,12 +931,13 @@ class KeylineService :
         pendingForget = null // any other input dismisses the question
         typed = null
         clipShown = null
-        predictionCount = 0
+        predictions = IntRange.EMPTY
         slotsArePunctuation = taps.isEmpty()
         bestSlot = 0
 
         var highlight = -1
         var visibleSlots = 3
+        val undo = deleted
         val copy = offeredCopy()
         val shortcut = if (taps.isEmpty()) shortcutBeforeCursor() else null
         if (taps.isNotEmpty()) {
@@ -857,10 +946,17 @@ class KeylineService :
             // A reopened word stays exactly as written until the user changes it.
             // An autocorrected word shows as typed until space swaps it.
             if (resumedWord == null) {
-                currentInputConnection?.setComposingText(applyCase(typed ?: slots[bestSlot].text, wordShift), 1)
+                currentInputConnection?.setComposingText(textShown(), 1)
             }
             val offered = shortcutTyped() ?: shortcutBeforeCursor()
             if (offered != null) slots = slots.toMutableList().apply { add(bestSlot + 1, offered) }
+        } else if (undo != null) {
+            // Words just deleted: to put back, then the likely next words.
+            val next = if (field.isPassword) emptyList()
+            else predictionsAtCursor().filter { !it.equals(undo.text.trim(), ignoreCase = true) }
+            slots = (listOf(preview(undo.text, sensitive = field.isPassword)) + next).map { Slot(it) }
+            predictions = 1..next.size
+            if (next.isEmpty()) visibleSlots = 1
         } else if (shortcut != null) {
             slots = listOf(shortcut)
             visibleSlots = 1
@@ -878,7 +974,7 @@ class KeylineService :
             // committed word) the punctuation marks.
             val next = if (field.isPassword) emptyList() else predictionsAtCursor()
             val marks = if (lastCommit != null) PUNCTUATION else emptyList()
-            predictionCount = next.size
+            predictions = next.indices
             slots = next.map { Slot(it) } + marks
             visibleSlots = if (next.isNotEmpty() && marks.isEmpty()) 3 else PUNCTUATION.size
             // Nothing else to offer: the latest copy (from the last hour), to paste.
@@ -893,14 +989,22 @@ class KeylineService :
         val view = view ?: return
         val shown = Array(slots.size) { i ->
             when {
-                i < predictionCount -> applyCase(slots[i].text, shift)
+                i in predictions -> applyCase(slots[i].text, shift)
                 slotsArePunctuation || slots[i].shortcut != null -> slots[i].text
                 else -> applyCase(slots[i].text, wordShift)
             }
         }
-        view.setSuggestions(shown, highlight, visibleSlots, if (clipShown != null) 0 else -1)
+        val icon = when {
+            clipShown != null -> SuggestionBar.Icon.CLIPBOARD
+            taps.isEmpty() && undo != null -> SuggestionBar.Icon.UNDO
+            else -> null
+        }
+        view.setSuggestions(shown, highlight, visibleSlots, icon)
         view.setTapMarks(taps.map { it.x })
     }
+
+    /** The word being typed as the field shows it. */
+    private fun textShown() = applyCase(resumedWord ?: typed ?: slots[bestSlot].text, wordShift)
 
     /**
      * What the taps may mean, with emoji for the likeliest: the letters as typed,
@@ -1158,6 +1262,7 @@ class KeylineService :
     }
 
     private fun noteOwnEdit() {
+        deleted = null
         lastOwnEdit = SystemClock.uptimeMillis()
     }
 
