@@ -49,7 +49,7 @@ object Layout {
     /** Where a letter sits in the left-to-right strip order. */
     fun rankOf(letter: Int): Int = order.indexOf(letter)
 
-    /** The letter whose centre is closest to [x]. */
+    /** The letter whose center is closest to [x]. */
     fun nearest(x: Float): Int = (0 until LETTERS).minBy { abs(x(it) - x) }
 
     /** Letter index of [c], or -1 if it is not an ASCII letter. */

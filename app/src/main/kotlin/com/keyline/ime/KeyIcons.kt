@@ -5,7 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 
-/** The keyboard's icons, each drawn centred on a point in the [pen]'s current colours. */
+/** The keyboard's icons, each drawn centered on a point in the [pen]'s current colors. */
 internal class KeyIcons(private val pen: Pen) {
     private val paint = pen.paint
     private val stroke = pen.stroke
@@ -316,7 +316,7 @@ internal class KeyIcons(private val pen: Pen) {
     }
 
     private companion object {
-        /** The travel tab's car body, in half sizes from its centre. */
+        /** The travel tab's car body, in half sizes from its center. */
         val CAR = floatArrayOf(
             -0.75f, 0.4f, -0.95f, 0.4f, -0.95f, -0.05f, -0.6f, -0.15f, -0.35f, -0.6f,
             0.35f, -0.6f, 0.6f, -0.15f, 0.95f, -0.05f, 0.95f, 0.4f, 0.75f, 0.4f,

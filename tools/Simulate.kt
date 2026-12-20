@@ -167,7 +167,7 @@ private class Typist(val random: Random, private val sigma: Float, private val s
         if (random.nextBoolean()) {
             taps.removeAt(random.nextInt(letters.size - 1)) // a letter not tapped
         } else {
-            val at = random.nextInt(letters.size + 1) // an extra tap, near a neighbour
+            val at = random.nextInt(letters.size + 1) // an extra tap, near a neighbor
             taps.add(at, Tap.at(aimAt(letters[min(at, letters.lastIndex)], noise = sigma * 2)))
         }
     }

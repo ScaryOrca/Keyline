@@ -51,9 +51,10 @@ next to space where it helps. Number, phone and date fields open on a number pad
 
 ### Autocorrect
 
-When the letters typed aren't a word and one is near, the bar boxes that word, and space or punctuation types it. What you typed is to its
-left, to keep it. Backspace straight after a correction takes it back, and
-space then keeps your spelling and learns it.
+When the letters typed aren't a word and one is near, the bar boxes that word, and
+space or punctuation types it. What you typed is to its left, to keep it. Backspace
+straight after a correction takes it back, and space then keeps your spelling and
+learns it.
 
 It adds missed apostrophes: "dont" becomes don't and "im" I'm. "its", "were" and
 "ill" are words too, so they stay as typed.
@@ -62,11 +63,10 @@ It also gives names their capitals: "github" becomes GitHub, "london" London and
 "i" I. Names that are everyday words too, like Brave, stay as typed.
 
 Where both spellings are in use, accents are offered, not added: "cafe" stays, with
-café next to it in the bar. "nestle" isn't a word, so it becomes Nestlé,
-as "pokemon" becomes Pokémon. Once
-you've picked an accented spelling more often than the plain one, and at least twice,
-it is the one boxed. Words that mean something else without their accents, like resume
-and rose, always stay as typed.
+café next to it in the bar. "nestle" isn't a word, so it becomes Nestlé, as "pokemon"
+becomes Pokémon. Once you've picked an accented spelling more often than the plain
+one, and at least twice, it is the one boxed. Words that mean something else without
+their accents, like resume and rose, always stay as typed.
 
 Other real words and single letters are left alone. Addresses, email, passwords and
 other fields that don't suit it are never corrected. On held-out sentences with a

@@ -87,7 +87,7 @@ internal class Popups(private val view: View, private val look: Look) {
     /**
      * The pressed key rising out of the keyboard: one shape, the key itself and a
      * wider box above it joined by sloping sides, corners slightly softened, in a
-     * lighter key colour with the letter large in the text colour, over a soft
+     * lighter key color with the letter large in the text color, over a soft
      * shadow. It grows in, and stays a moment after the finger lifts so fast
      * typing still shows each key, then fades. The top row's reaches into the
      * see-through band above the keyboard.
@@ -132,7 +132,7 @@ internal class Popups(private val view: View, private val look: Look) {
         paint.alpha = (255 * alpha).toInt()
         paint.typeface = pen.medium
         paint.textSize = pen.sp(32)
-        pen.centred(c, shown.key.shown(upper), l + w / 2f, (t + b) / 2f)
+        pen.centered(c, shown.key.shown(upper), l + w / 2f, (t + b) / 2f)
         paint.typeface = pen.regular
         paint.alpha = 255
         c.restore()
@@ -231,8 +231,8 @@ internal class Popups(private val view: View, private val look: Look) {
                 paint.color = colors.accent
                 c.drawRect(left + pen.dp(2), t + pen.dp(4), left + row.cell - pen.dp(2), b - pen.dp(4), paint)
             }
-            paint.color = if (on) colors.accentText else colors.text // colour emoji ignore it
-            pen.centred(c, item, left + row.cell / 2f, (t + b) / 2f)
+            paint.color = if (on) colors.accentText else colors.text // color emoji ignore it
+            pen.centered(c, item, left + row.cell / 2f, (t + b) / 2f)
         }
         paint.typeface = pen.regular
     }

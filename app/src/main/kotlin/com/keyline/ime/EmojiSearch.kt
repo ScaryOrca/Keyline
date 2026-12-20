@@ -153,8 +153,8 @@ internal class EmojiSearch(private val view: View, private val look: Look, data:
                 paint.color = colors.key
                 c.drawRect(l, a.top, l + cell, a.bottom, paint)
             }
-            paint.color = colors.text // colour emoji ignore it
-            pen.centred(c, results[i], l + cell / 2f, a.centerY())
+            paint.color = colors.text // color emoji ignore it
+            pen.centered(c, results[i], l + cell / 2f, a.centerY())
         }
         c.restore()
     }

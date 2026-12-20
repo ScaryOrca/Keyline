@@ -202,7 +202,7 @@ internal abstract class Screen : Activity() {
             pad(22, 28, 22, 10)
         }
 
-    /** A block of rows on the surface colour, a hairline between each. */
+    /** A block of rows on the surface color, a hairline between each. */
     protected fun group() = vertical().apply {
         val line = GradientDrawable().apply { setSize(1, max(1, dp(1))) }
         painted {

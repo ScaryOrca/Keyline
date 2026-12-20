@@ -75,7 +75,7 @@ internal class Magnifier(
         return min(remaining, near + floor((d - nearRoom) / far + 0.4f).toInt())
     }
 
-    /** The row the finger is on is bright, with its pick in the accent colour; the other is dimmed. */
+    /** The row the finger is on is bright, with its pick in the accent color; the other is dimmed. */
     fun draw(c: Canvas, upper: Boolean) {
         val width = view.width.toFloat()
         paint.color = blend(colors.bar, 0xFF000000.toInt(), 0.25f)
@@ -101,7 +101,7 @@ internal class Magnifier(
                 paint.color = if (active) colors.text else colors.textDim
                 paint.alpha = if (active) 255 else 170
             }
-            pen.centred(c, label(first + s), x, top + height / 2f)
+            pen.centered(c, label(first + s), x, top + height / 2f)
             paint.alpha = 255
         }
     }

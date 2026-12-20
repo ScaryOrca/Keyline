@@ -56,9 +56,9 @@ internal class Field(info: EditorInfo) {
      */
     val base = when {
         kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE ||
-            kind == InputType.TYPE_CLASS_DATETIME -> KeylineView.BASE_NUMBER
-        isText && exact -> KeylineView.BASE_FULL
-        else -> KeylineView.BASE_STRIP
+            kind == InputType.TYPE_CLASS_DATETIME -> Base.NUMBER
+        isText && exact -> Base.FULL
+        else -> Base.STRIP
     }
 
     /** The full keyboard's key left of space. */

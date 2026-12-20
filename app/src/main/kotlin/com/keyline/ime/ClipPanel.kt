@@ -70,7 +70,7 @@ internal class ClipPanel(private val view: View, private val look: Look) {
 
     /** Held on a copy: pin (or unpin) it, or delete it. */
     fun openChoices(p: Pointer, popups: Popups) {
-        if (p.cancelled || p.scrolling) return
+        if (p.canceled || p.scrolling) return
         val i = indexAt(p.downX, p.downY)
         val item = items.getOrNull(i) ?: return
         val t = listArea.top + i * rowHeight - scroll.position

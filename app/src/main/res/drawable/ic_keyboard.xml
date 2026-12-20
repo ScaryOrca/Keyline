@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A keyboard, shown by some phones beside the language in the keyboard switcher.
-     Mid-grey, as it is drawn on light and dark backgrounds alike. -->
+     Mid-gray, as it is drawn on light and dark backgrounds alike. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

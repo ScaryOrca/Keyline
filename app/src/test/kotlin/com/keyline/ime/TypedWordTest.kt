@@ -12,14 +12,14 @@ class TypedWordTest {
 
     @Test
     fun caseOfTheWholeWord() {
-        assertEquals(KeylineView.SHIFT_OFF, caseOf(""))
-        assertEquals(KeylineView.SHIFT_OFF, caseOf("hello"))
-        assertEquals(KeylineView.SHIFT_ONCE, caseOf("Hello"))
-        assertEquals(KeylineView.SHIFT_LOCK, caseOf("HELLO"))
-        assertEquals(KeylineView.SHIFT_ONCE, caseOf("H"))
-        assertEquals(KeylineView.SHIFT_LOCK, caseOf("H", locked = true))
-        assertEquals(KeylineView.SHIFT_ONCE, caseOf("McD"))
-        assertEquals(KeylineView.SHIFT_OFF, caseOf("iP"))
+        assertEquals(Shift.OFF, caseOf(""))
+        assertEquals(Shift.OFF, caseOf("hello"))
+        assertEquals(Shift.ONCE, caseOf("Hello"))
+        assertEquals(Shift.LOCK, caseOf("HELLO"))
+        assertEquals(Shift.ONCE, caseOf("H"))
+        assertEquals(Shift.LOCK, caseOf("H", locked = true))
+        assertEquals(Shift.ONCE, caseOf("McD"))
+        assertEquals(Shift.OFF, caseOf("iP"))
     }
 
     @Test
@@ -49,5 +49,27 @@ class TypedWordTest {
         assertEquals("dogs", learned("dogs'"))
         assertEquals("NASA", learned("NASA'S"))
         for (word in listOf("it's", "McDonald's", "dogs", "don't", "y'all", "s", "bus")) assertEquals(word, learned(word))
+    }
+
+    @Test
+    fun caseIsApplied() {
+        assertEquals("Hello", applyCase("hello", Shift.ONCE))
+        assertEquals("HELLO", applyCase("hello", Shift.LOCK))
+        assertEquals("hello", applyCase("hello", Shift.OFF))
+        assertEquals("iPhone", applyCase("iPhone", Shift.ONCE))
+    }
+
+    @Test
+    fun previousWordStopsAtPunctuation() {
+        assertEquals("the", previousWordIn("see the "))
+        assertEquals("don't", previousWordIn("I don't"))
+        for (text in listOf("", " ", "done. ", "one, ")) assertEquals(text, null, previousWordIn(text))
+    }
+
+    @Test
+    fun previewsAreShortAndHidePasswords() {
+        assertEquals("one two", preview(" one\n  two ", sensitive = false))
+        assertEquals("••••••", preview("secret", sensitive = true))
+        assertEquals("a".repeat(40) + "…", preview("a".repeat(41), sensitive = false))
     }
 }

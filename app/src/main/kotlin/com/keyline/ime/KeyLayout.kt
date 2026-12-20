@@ -9,12 +9,12 @@ internal class KeyLayout(private val sizes: Sizes) {
     private val gap = sizes.gap
 
     /** What the keyboard showing is, or is over. */
-    private var base = KeylineView.BASE_STRIP
+    private var base = Base.STRIP
     private var symbols = false
     private var numberRow = false
 
     /** Starts over, for a keyboard that is, or is over, [base] or symbols. */
-    fun clear(base: Int, symbols: Boolean, numberRow: Boolean) {
+    fun clear(base: Base, symbols: Boolean, numberRow: Boolean) {
         keys.clear()
         this.base = base
         this.symbols = symbols
@@ -185,7 +185,7 @@ internal class KeyLayout(private val sizes: Sizes) {
             else -> Style.CONTROL
         }
         val label = text ?: when (action) {
-            Action.MODE -> if (!symbols) "?123" else if (base == KeylineView.BASE_NUMBER) "123" else "abc"
+            Action.MODE -> if (!symbols) "?123" else if (base == Base.NUMBER) "123" else "abc"
             Action.LETTERS -> "ABC"
             Action.EMOJI -> KeySets.EMOJI_MARK
             else -> null
@@ -199,7 +199,7 @@ internal class KeyLayout(private val sizes: Sizes) {
         style == Style.PLAIN -> if (text == "," || text == ".") 19 else 17
         // Letters a little larger than the number row, the comma and period as large; symbols between.
         text == "," || text == "." -> 24
-        symbols || base != KeylineView.BASE_FULL || text == null -> 22
+        symbols || base != Base.FULL || text == null -> 22
         text[0] in 'a'..'z' -> 24
         text[0] in '0'..'9' -> 21
         else -> 22
