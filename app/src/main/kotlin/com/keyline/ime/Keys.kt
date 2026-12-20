@@ -148,6 +148,9 @@ internal object KeySets {
      */
     val MARKS = "1234567890.,?!'\":;@#&()-/$EMOJI_STAR".map { it.toString() }
 
+    /** The strip's numbers, a swipe down from its letters: those of Minuum, and a period. */
+    const val STRIP_NUMBERS = "1234567890.-/:"
+
     /** What holding a key offers, after the key itself: accents, and a few symbols' kin. */
     val ALTERNATES: Map<String, List<String>> = mapOf(
         "a" to "á à â ä ã å æ ā", "c" to "ç ć č", "e" to "é è ê ë ē ė ę",

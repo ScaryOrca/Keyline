@@ -27,7 +27,7 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 
 - A strip that takes up a fraction of the space of a full keyboard, with a
   compact mode that drops the bottom row as well
-- Swipes for space, deleting words, enter and the full keyboard
+- Swipes for space, deleting words, enter, numbers and the full keyboard
 - A full QWERTY keyboard one swipe away, with autocorrect, symbols, accents and
   cursor control
 - Next-word suggestions, and learning from the words you use and how you aim
