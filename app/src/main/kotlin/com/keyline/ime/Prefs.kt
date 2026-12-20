@@ -12,6 +12,7 @@ internal object Prefs {
     const val NUMBER_ROW = "number_row"
     const val AUTOCORRECT = "autocorrect"
     const val HIDE_COMMA = "hide_comma"
+    const val CLEAN_LINKS = "clean_links"
     const val THEME = "theme"
     const val ACCENT = "accent"
     const val HEIGHT = "height"
@@ -20,7 +21,7 @@ internal object Prefs {
     const val RECENT_EMOJI = "recent_emoji"
 
     /** The settings that are on or off. */
-    private val SWITCHES = listOf(COMPACT, ENTER_GESTURE, SWIPE_GUIDE, NUMBER_ROW, AUTOCORRECT, HIDE_COMMA)
+    private val SWITCHES = listOf(COMPACT, ENTER_GESTURE, SWIPE_GUIDE, NUMBER_ROW, AUTOCORRECT, HIDE_COMMA, CLEAN_LINKS)
 
     /** The ones that are one of several. */
     private val CHOICES = listOf(THEME, ACCENT, HEIGHT, VIBRATION)
@@ -53,6 +54,11 @@ internal object Prefs {
     fun hideComma(c: Context): Boolean = prefs(c).getBoolean(HIDE_COMMA, false)
 
     fun setHideComma(c: Context, on: Boolean) = set(c, HIDE_COMMA, on)
+
+    /** Whether links lose their tracking when pasted ([Links]). */
+    fun cleanLinks(c: Context): Boolean = prefs(c).getBoolean(CLEAN_LINKS, false)
+
+    fun setCleanLinks(c: Context, on: Boolean) = set(c, CLEAN_LINKS, on)
 
     /** Whether the full keyboard shows a number row above the letters. */
     fun numberRow(c: Context): Boolean = prefs(c).getBoolean(NUMBER_ROW, false)

@@ -33,7 +33,7 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 - Next-word suggestions, and learning from the words you use and how you aim
 - Text shortcuts, such as "omw" for "on my way"
 - Emoji with search and skin tones
-- Clipboard history with pinned items
+- Clipboard history with pinned items, and an option to take tracking out of links
 - Logins from your password manager in the suggestion bar, on Android 11 or newer
 - No internet permission: what it learns stays on the phone unless you export it,
   and nothing is learned in password fields or incognito tabs

@@ -11,7 +11,7 @@ import android.widget.TextView
 import com.keyline.R
 import java.text.NumberFormat
 
-/** Autocorrect, the user's shortcuts and words, and what Keyline has learned. */
+/** Autocorrect, the user's shortcuts and words, links, and what Keyline has learned. */
 internal class TypingActivity : Screen() {
     /** What it has learned: the words known and the taps seen. */
     private lateinit var stats: List<TextView>
@@ -23,6 +23,7 @@ internal class TypingActivity : Screen() {
                 addView(toggle(R.string.setup_autocorrect, R.string.setup_autocorrect_sub, Prefs::autocorrect, Prefs::setAutocorrect))
                 addView(link(R.string.shortcuts, R.string.setup_shortcuts_sub) { open(ShortcutsActivity::class.java) })
                 addView(link(R.string.words, R.string.setup_words_sub) { open(WordsActivity::class.java) })
+                addView(toggle(R.string.setup_clean_links, R.string.setup_clean_links_sub, Prefs::cleanLinks, Prefs::setCleanLinks))
             }, inset())
             addView(header(R.string.typing_learned))
             addView(learned(), inset())

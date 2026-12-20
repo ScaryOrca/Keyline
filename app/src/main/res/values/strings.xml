@@ -51,6 +51,8 @@
     <string name="setup_autocorrect_sub">Space fixes a mistyped word on the full keyboard</string>
     <string name="setup_enter_gesture">Swipe up-right for enter</string>
     <string name="setup_enter_gesture_sub">Replaces the enter key in Compact</string>
+    <string name="setup_clean_links">Clean links</string>
+    <string name="setup_clean_links_sub">Takes the tracking out of links you paste from the bar</string>
     <string name="setup_swipe_guide">Swipe guide</string>
     <string name="setup_swipe_guide_sub">Shows where each swipe goes</string>
     <string name="setup_stat_words">words known</string>
