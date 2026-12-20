@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 /**
  * P(touch position | intended letter).
  *
- * Each letter's taps are modelled as a Gaussian along the strip, centred on the
+ * Each letter's taps are modeled as a Gaussian along the strip, centered on the
  * letter's position plus a learned per-letter bias, with a shared learned
  * spread. A small uniform component absorbs wild taps, so a single stray touch
  * cannot rule a word out.

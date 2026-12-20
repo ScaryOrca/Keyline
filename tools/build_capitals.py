@@ -19,7 +19,7 @@ import sys
 from collections import Counter, defaultdict
 
 MIN_SEEN = 5      # mid-sentence sightings needed to judge a word
-MIN_SHARE = 0.9   # share of those in its one capitalised form
+MIN_SHARE = 0.9   # share of those in its one capitalized form
 TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
 # Tatoeba's stock characters: real names, but so common there that they'd
 # outweigh how English is written elsewhere. Left as the list has them.
@@ -37,7 +37,7 @@ def main(src, words_file, review=None):
                 continue
             text = parts[2].replace("\u2019", "'")
             for m in TOKEN.finditer(text):
-                # Skip a sentence's (or a quote's) first word: capitalised anyway.
+                # Skip a sentence's (or a quote's) first word: capitalized anyway.
                 before = text[:m.start()].rstrip()
                 if not before or before[-1] in ".!?:\"“(—-":
                     continue
@@ -65,7 +65,7 @@ def main(src, words_file, review=None):
         with open(review, "w", encoding="utf-8") as f:
             for form, count, seen, share in changed:
                 f.write(f"{form}\t{count}\t{seen}\t{share:.2f}\n")
-    print(f"capitalised {len(changed)} words")
+    print(f"capitalized {len(changed)} words")
 
 
 if __name__ == "__main__":

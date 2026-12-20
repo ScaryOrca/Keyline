@@ -39,9 +39,9 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
     private val rowHeight = pen.dp(48)
 
     /**
-     * The grid dragged sideways toward a neighbouring tab, by this much; and, let
+     * The grid dragged sideways toward a neighboring tab, by this much; and, let
      * go, settling from [pageFrom] to [pageTo] since [pageAt] (-1 when not), with
-     * the neighbours' emoji ready.
+     * the neighbors' emoji ready.
      */
     private var pageOffset = 0f
     private var pageFrom = 0f
@@ -113,7 +113,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
      * tone, if the grid is showing them.
      */
     fun openTones(p: Pointer, popups: Popups, results: () -> Array<String>?, onPick: (String) -> Unit) {
-        if (p.cancelled || p.scrolling) return
+        if (p.canceled || p.scrolling) return
         val i = indexAt(p.downX, p.downY)
         if (i < 0) return
         val tones = EmojiTones.get(context)
@@ -148,7 +148,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
         val slop = look.sizes.touchSlop
         val pages = canPage && !p.scrolling && !p.paging && abs(p.dx) > slop && abs(p.dx) > abs(p.dy)
         if (pages) {
-            // Sideways: the tabs' pages, with their neighbours ready.
+            // Sideways: the tabs' pages, with their neighbors ready.
             p.paging = true
             pageAt = -1
             pagePrev = if (tab > 0) data.items(context, tab - 1) else null
@@ -165,7 +165,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
     /** The finger let go, at [speed]: carries on, or returns the emoji tapped. */
     fun release(p: Pointer, speed: PointF?): String? {
         if (p.paging) {
-            // On to the neighbouring tab if dragged a third of the way, or flicked.
+            // On to the neighboring tab if dragged a third of the way, or flicked.
             val flick = speed?.x ?: 0f
             val w = gridArea.width()
             val dir = when {
@@ -206,7 +206,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
         pageNext = null
     }
 
-    /** The tabs: the magnifier for search first, then a cell per tab, the open one in the accent colour. */
+    /** The tabs: the magnifier for search first, then a cell per tab, the open one in the accent color. */
     fun drawTabs(c: Canvas) {
         val t = tabsArea
         paint.color = colors.bar
@@ -249,8 +249,8 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
             drawOpenPage(c, held, now)
         }
         val offset = pageOffset
-        pageNext?.let { if (offset < 0) drawNeighbour(c, it, offset + g.width(), empty) }
-        pagePrev?.let { if (offset > 0) drawNeighbour(c, it, offset - g.width(), empty) }
+        pageNext?.let { if (offset < 0) drawNeighbor(c, it, offset + g.width(), empty) }
+        pagePrev?.let { if (offset > 0) drawNeighbor(c, it, offset - g.width(), empty) }
         c.restore()
     }
 
@@ -265,7 +265,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
         }
     }
 
-    private fun drawNeighbour(c: Canvas, items: Array<String>, dx: Float, empty: String) {
+    private fun drawNeighbor(c: Canvas, items: Array<String>, dx: Float, empty: String) {
         if (items.isEmpty()) {
             pen.note(c, empty, gridArea.centerX() + dx, gridArea.centerY(), colors.textDim)
         } else {
@@ -279,7 +279,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
         val cw = g.width() / columns
         val rh = rowHeight
         paint.textSize = pen.sp(30)
-        paint.color = colors.text // colour emoji ignore it
+        paint.color = colors.text // color emoji ignore it
         val first = (scroll / rh).toInt() * columns
         val end = min(items.size, (((scroll + g.height()) / rh).toInt() + 1) * columns)
         for (i in first until end) {
@@ -289,7 +289,7 @@ internal class EmojiPanel(private val view: View, private val look: Look, data: 
             val s = scale(i)
             c.save()
             c.scale(s, s, x, y)
-            pen.centred(c, items[i], x, y)
+            pen.centered(c, items[i], x, y)
             c.restore()
         }
     }

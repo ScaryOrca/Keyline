@@ -175,7 +175,7 @@ internal class KeylineView(context: Context) : View(context) {
             invalidate()
         }
 
-    var shift = SHIFT_OFF
+    var shift = Shift.OFF
         set(state) {
             field = state
             invalidate()
@@ -212,7 +212,7 @@ internal class KeylineView(context: Context) : View(context) {
 
     // ---- which keyboard is showing
 
-    private var base = BASE_STRIP
+    private var base = Base.STRIP
 
     /** On the full keyboard: the key left of space (a comma, or / or @ to suit the field). */
     private var altKey = ","
@@ -238,10 +238,10 @@ internal class KeylineView(context: Context) : View(context) {
     private val searching get() = panel == Panel.SEARCH
 
     /** The number pad itself, not symbols or emoji over it. */
-    private val numberPad get() = base == BASE_NUMBER && !symbols && panel == Panel.NONE
+    private val numberPad get() = base == Base.NUMBER && !symbols && panel == Panel.NONE
 
     /** Letters show as capitals. Searches are lowercase, whatever the shift. */
-    private val upper get() = shift != SHIFT_OFF && !searching
+    private val upper get() = shift != Shift.OFF && !searching
 
     /** A change of keyboard under way. */
     private var slide: KeyboardSlide? = null
@@ -290,7 +290,7 @@ internal class KeylineView(context: Context) : View(context) {
     val isDark get() = colors.isDark
 
     /** The full keyboard is showing, or is under symbols or emoji. */
-    val isFull get() = base == BASE_FULL
+    val isFull get() = base == Base.FULL
 
     private val fade = ColorFade()
 
@@ -309,7 +309,7 @@ internal class KeylineView(context: Context) : View(context) {
     /** Takes the place of [old], the same but for its measures: the same keyboard, clear of the same navigation area. */
     fun replace(old: KeylineView) {
         bottomInset = old.bottomInset
-        if (base == BASE_STRIP && old.base == BASE_FULL) setBase(BASE_FULL)
+        if (base == Base.STRIP && old.base == Base.FULL) setBase(Base.FULL)
     }
 
     /** Shows the recent emoji as saved, after a backup has replaced them. */
@@ -335,10 +335,10 @@ internal class KeylineView(context: Context) : View(context) {
     // ---------------------------------------------------- changing keyboards
 
     /**
-     * The keyboard to show, at once (no slide): [BASE_STRIP], [BASE_FULL] or
-     * [BASE_NUMBER]. Closes symbols and emoji.
+     * The keyboard to show, at once (no slide): [Base.STRIP], [Base.FULL] or
+     * [Base.NUMBER]. Closes symbols and emoji.
      */
-    fun setBase(b: Int) {
+    fun setBase(b: Base) {
         slide?.cancel()
         base = b
         symbols = false
@@ -366,9 +366,9 @@ internal class KeylineView(context: Context) : View(context) {
     /** Slides between the strip and the full keyboard. */
     private fun slideTo(full: Boolean) {
         if (slide != null || symbols || panel != Panel.NONE) return
-        if (full == (base == BASE_FULL) || base == BASE_NUMBER) return
+        if (full == (base == Base.FULL) || base == Base.NUMBER) return
         animateChange {
-            base = if (full) BASE_FULL else BASE_STRIP
+            base = if (full) Base.FULL else Base.STRIP
             relayout()
         }
     }
@@ -487,8 +487,8 @@ internal class KeylineView(context: Context) : View(context) {
             searching -> rows(KeySets.LETTER_ROWS.size) + sizes.bar
             panel != Panel.NONE -> rows(fullRows().size) + panelExtra
             symbols -> rows(KeySets.SYMBOL_PAGES[0].size)
-            base == BASE_FULL -> rows(fullRows().size)
-            base == BASE_NUMBER -> 4 * sizes.numberRow + sizes.gap
+            base == Base.FULL -> rows(fullRows().size)
+            base == Base.NUMBER -> 4 * sizes.numberRow + sizes.gap
             // Compact keeps the same margin above the navigation area as the bottom row.
             else -> sizes.bar + stripHeight() + (if (compact) 0f else sizes.bottomRow) + sizes.gap
         }
@@ -550,13 +550,13 @@ internal class KeylineView(context: Context) : View(context) {
                 clips.layoutBar(w)
                 layout.addSymbols(w, symbolPage)
             }
-            base == BASE_FULL -> {
+            base == Base.FULL -> {
                 suggestions.area.set(0f, 0f, w.toFloat(), sizes.bar)
                 suggestions.layout()
                 // The comma can be hidden (it's in the suggestion bar); a / or @ for addresses stays.
                 layout.addFull(w, fullRows(), altKey.takeUnless { hideComma && it == "," })
             }
-            base == BASE_NUMBER -> layout.addNumberPad(w, numberKey)
+            base == Base.NUMBER -> layout.addNumberPad(w, numberKey)
             else -> layoutStrip(w)
         }
         onBarChange()
@@ -589,7 +589,7 @@ internal class KeylineView(context: Context) : View(context) {
      */
     fun freeBar(into: Rect): Boolean {
         if (slide != null || suggestions.area.isEmpty) return false
-        if (pointers.values.any { !it.cancelled && (it.region == Region.STRIP || it.key?.style == Style.BARE) }) return false
+        if (pointers.values.any { !it.canceled && (it.region == Region.STRIP || it.key?.style == Style.BARE) }) return false
         suggestions.area.round(into)
         into.offset(0, sizes.band)
         return true
@@ -625,8 +625,8 @@ internal class KeylineView(context: Context) : View(context) {
 
     // --------------------------------------------------------------- drawing
 
-    /** The bar colour for the navigation area, so it blends with the keyboard. */
-    fun backgroundColour(): Int = colors.background
+    /** The bar color for the navigation area, so it blends with the keyboard. */
+    fun backgroundColor(): Int = colors.background
 
     override fun onDraw(c: Canvas) {
         slide?.let {
@@ -657,7 +657,7 @@ internal class KeylineView(context: Context) : View(context) {
             symbols -> clips.drawBar(c)
         }
         if (!strip.area.isEmpty) drawStrip(c)
-        if (searching || panel == Panel.NONE && (symbols || base == BASE_FULL)) drawBands(c)
+        if (searching || panel == Panel.NONE && (symbols || base == Base.FULL)) drawBands(c)
         drawKeys(c)
         popups.draw(c, upper)
         magnifier?.draw(c, upper) ?: drawGuide(c)
@@ -681,12 +681,12 @@ internal class KeylineView(context: Context) : View(context) {
 
     /** A finger held still in a part that scrolls, to light what it will pick. */
     private fun pressedIn(region: Region): Pointer? =
-        pointers.values.firstOrNull { it.region == region && !it.scrolling && !it.paging && !it.cancelled }
+        pointers.values.firstOrNull { it.region == region && !it.scrolling && !it.paging && !it.canceled }
 
     private fun drawStrip(c: Canvas) {
         strip.draw(c, upper, tapping = pointers.values.lastOrNull(::isStripTap))
         if (!compact) return
-        // In compact, the strip's colour carries on under the gesture pill.
+        // In compact, the strip's color carries on under the gesture pill.
         paint.color = colors.strip
         c.drawRect(0f, strip.area.bottom, width.toFloat(), keyboardHeight(), paint)
     }
@@ -711,7 +711,7 @@ internal class KeylineView(context: Context) : View(context) {
     }
 
     private fun drawKeys(c: Canvas) {
-        val pressed = pointers.values.firstOrNull { it.region == Region.KEY && !it.cancelled && !it.swiping }?.key
+        val pressed = pointers.values.firstOrNull { it.region == Region.KEY && !it.canceled && !it.swiping }?.key
         val state = KeyPainter.State(shift, upper, enterLabel, cursoring = pointers.values.any { it.cursoring })
         for (k in layout.keys) {
             if (magnifier != null && k.rect.top < sizes.bar) continue // under the magnifier
@@ -723,7 +723,7 @@ internal class KeylineView(context: Context) : View(context) {
     private fun drawGuide(c: Canvas) {
         if (!swipeGuide) return
         val p = pointers.values.firstOrNull {
-            !it.cancelled && (it.region == Region.STRIP || it.region == Region.KEY && it.swiping)
+            !it.canceled && (it.region == Region.STRIP || it.region == Region.KEY && it.swiping)
         } ?: return
         val enter = enterLabel.takeIf { enterGesture }
         if (guide.draw(c, p, width.toFloat(), keyboardHeight(), enter)) postInvalidateOnAnimation()
@@ -789,7 +789,7 @@ internal class KeylineView(context: Context) : View(context) {
         for (p in pointers.values) {
             cancelTimers(p)
             stopWordRepeat(p)
-            p.cancelled = true
+            p.canceled = true
         }
         magnifier = null
     }
@@ -847,7 +847,7 @@ internal class KeylineView(context: Context) : View(context) {
             }
             // Held, the emoji key switches keyboards (as the globe does on Gboard).
             Action.EMOJI -> onHold(p, SWITCH_HOLD_MS) {
-                p.cancelled = true
+                p.canceled = true
                 popups.hidePreview()
                 bump()
                 listener?.onSpaceLongPress()
@@ -857,7 +857,7 @@ internal class KeylineView(context: Context) : View(context) {
                 onHold(p, CURSOR_HOLD_MS) { startCursor(p) }
             } else {
                 onHold(p, SWITCH_HOLD_MS) {
-                    p.cancelled = true
+                    p.canceled = true
                     listener?.onSpaceLongPress()
                 }
             }
@@ -878,7 +878,7 @@ internal class KeylineView(context: Context) : View(context) {
     private fun holdSuggestion(p: Pointer) {
         val slot = suggestions.at(p.downX)
         if (slot < 0 || p.scrolling) return
-        p.cancelled = true
+        p.canceled = true
         bump()
         listener?.onSuggestionLongPress(slot)
     }
@@ -893,7 +893,7 @@ internal class KeylineView(context: Context) : View(context) {
 
     /** Holding a key with alternatives: its popup widens into a row of them. */
     private fun openKeyChoices(p: Pointer, key: Key) {
-        if (p.cancelled || p.swiping) return
+        if (p.canceled || p.swiping) return
         val alternates = KeySets.ALTERNATES[key.text].orEmpty().map {
             if (upper && it.length == 1) it[0].uppercaseChar().toString() else it
         }
@@ -908,7 +908,7 @@ internal class KeylineView(context: Context) : View(context) {
 
     /** Space held still: from now, sliding moves the cursor; the keyboard dims to show it. */
     private fun startCursor(p: Pointer) {
-        if (p.cancelled || p.swiping) return
+        if (p.canceled || p.swiping) return
         p.cursoring = true
         p.cursorX = p.x
         popups.hidePreview()
@@ -930,10 +930,10 @@ internal class KeylineView(context: Context) : View(context) {
             Region.SEARCH_RESULTS -> search.drag(p)
             Region.KEY -> if (p.cursoring) {
                 moveCursor(p)
-            } else if (!p.cancelled && keySwipes() && p.key?.action != Action.DELETE) {
+            } else if (!p.canceled && keySwipes() && p.key?.action != Action.DELETE) {
                 moveOnKey(p)
             }
-            Region.STRIP -> if (!p.cancelled) moveOnStrip(p)
+            Region.STRIP -> if (!p.canceled) moveOnStrip(p)
             else -> {}
         }
     }
@@ -966,7 +966,7 @@ internal class KeylineView(context: Context) : View(context) {
      * Whether swipes that start on a key work: on the full, symbol and number
      * keyboards, but not the emoji panel, where dragging scrolls.
      */
-    private fun keySwipes(): Boolean = if (panel == Panel.NONE) symbols || base != BASE_STRIP else searching
+    private fun keySwipes(): Boolean = if (panel == Panel.NONE) symbols || base != Base.STRIP else searching
 
     /**
      * A finger that went down on a key: once it moves a swipe's length it is a
@@ -975,7 +975,7 @@ internal class KeylineView(context: Context) : View(context) {
      * symbols to the keyboard they opened over, from the full keyboard to the strip.
      */
     private fun moveOnKey(p: Pointer) {
-        if (p.dy > sizes.swipe * 1.5f && p.dy > abs(p.dx) * 1.5f && (searching || symbols || base == BASE_FULL)) {
+        if (p.dy > sizes.swipe * 1.5f && p.dy > abs(p.dx) * 1.5f && (searching || symbols || base == Base.FULL)) {
             click()
             when {
                 searching -> slideSearch(false)
@@ -995,12 +995,12 @@ internal class KeylineView(context: Context) : View(context) {
     }
 
     /** A finger on the strip that would type a letter if let go now. */
-    private fun isStripTap(p: Pointer) = p.region == Region.STRIP && !p.cancelled && magnifier?.owner !== p &&
+    private fun isStripTap(p: Pointer) = p.region == Region.STRIP && !p.canceled && magnifier?.owner !== p &&
         abs(p.dx) <= sizes.swipe && abs(p.dy) <= sizes.swipe
 
     /** A finger swiping sideways (on the strip, or from a key), so the characters lean after it. */
     private fun swipingSideways(p: Pointer): Boolean {
-        if (p.cancelled || magnifier?.owner === p) return false
+        if (p.canceled || magnifier?.owner === p) return false
         if (if (p.region == Region.KEY) !p.swiping else p.region != Region.STRIP) return false
         return abs(p.dx) > sizes.touchSlop && abs(p.dx) > abs(p.dy)
     }
@@ -1029,7 +1029,7 @@ internal class KeylineView(context: Context) : View(context) {
             invalidate()
         }
         val listener = listener ?: return
-        if (p.cancelled) return
+        if (p.canceled) return
         if (choices != null) {
             click()
             choices.onPick(choices.selected)
@@ -1102,7 +1102,7 @@ internal class KeylineView(context: Context) : View(context) {
     /** Types a strip tap still in progress now. */
     private fun settleStripTap(p: Pointer) {
         cancelTimers(p)
-        p.cancelled = true
+        p.canceled = true
         click()
         listener?.onLetterTap(strip.toKeys(p.downX))
     }
@@ -1235,15 +1235,6 @@ internal class KeylineView(context: Context) : View(context) {
     }
 
     companion object {
-        /** The keyboard a field starts on; symbols and emoji open over it, and return to it. */
-        const val BASE_STRIP = 0
-        const val BASE_FULL = 1
-        const val BASE_NUMBER = 2
-
-        const val SHIFT_OFF = 0
-        const val SHIFT_ONCE = 1
-        const val SHIFT_LOCK = 2
-
         /** The enter labels for a field's action, each drawn as an icon, as on Gboard. */
         const val SEARCH = "⌕"
         const val GO = "→"

@@ -10,7 +10,7 @@ import android.view.View
 import com.keyline.engine.Layout
 import kotlin.math.roundToInt
 
-/** The setup screen's colours, after the keyboard's. */
+/** The setup screen's colors, after the keyboard's. */
 internal class SetupColors(
     val bg: Int,
     val surface: Int,
@@ -202,7 +202,7 @@ internal class TileView(
     }
 }
 
-/** The strip, staggered and coloured as on the keyboard, with taps spelling "keyline". */
+/** The strip, staggered and colored as on the keyboard, with taps spelling "keyline". */
 @SuppressLint("ViewConstructor")
 internal class StripView(context: Context, palette: () -> SetupColors, font: Typeface) : SetupView(context, palette) {
     init {

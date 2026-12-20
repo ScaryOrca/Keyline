@@ -15,7 +15,7 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
 
     /** How the keyboard is just now, for what the keys show of it. */
     class State(
-        val shift: Int,
+        val shift: Shift,
         /** Letters show as capitals. */
         val upper: Boolean,
         val enterLabel: String,
@@ -39,7 +39,7 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
         }
         paint.color = colors.text
         paint.textSize = pen.sp(30)
-        pen.centred(c, k.text.orEmpty(), k.rect.centerX(), k.rect.centerY())
+        pen.centered(c, k.text.orEmpty(), k.rect.centerX(), k.rect.centerY())
     }
 
     /** A letter or symbol on the full or symbol keyboard. */
@@ -50,7 +50,7 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
         if (k.isLetter) paint.typeface = pen.light
         val x = k.rect.centerX()
         val y = k.rect.centerY()
-        pen.centred(c, k.shown(state.upper), x + lean.at(x, y), y)
+        pen.centered(c, k.shown(state.upper), x + lean.at(x, y), y)
         paint.typeface = pen.regular
         paint.alpha = 255
         // A hint of the digit a top-row letter gives when held.
@@ -58,7 +58,7 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
         paint.textSize = pen.sp(10)
         paint.color = colors.textDim
         paint.alpha = 150
-        pen.centred(c, k.digit, k.rect.right - pen.dp(8), k.rect.top + pen.dp(10))
+        pen.centered(c, k.digit, k.rect.right - pen.dp(8), k.rect.top + pen.dp(10))
         paint.alpha = 255
     }
 
@@ -72,7 +72,7 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
             bg = colors.keyAlt // shift on shows as a filled arrow, not a lit key
         }
         if (k.flat) {
-            // No box: enter shows in the accent colour instead.
+            // No box: enter shows in the accent color instead.
             if (pressed) {
                 paint.color = colors.key
                 c.drawRect(k.rect, paint)
@@ -88,12 +88,12 @@ internal class KeyPainter(private val look: Look, private val lean: Lean) {
         val y = k.rect.centerY()
         if (k.text != null) {
             paint.textSize = pen.sp(k.textSize)
-            pen.centred(c, k.text, x, y)
+            pen.centered(c, k.text, x, y)
             return
         }
         when (k.action) {
             Action.SHIFT -> icons.shift(
-                c, x, y, on = state.shift != KeylineView.SHIFT_OFF, locked = state.shift == KeylineView.SHIFT_LOCK,
+                c, x, y, on = state.shift != Shift.OFF, locked = state.shift == Shift.LOCK,
             )
             Action.DELETE -> if (k.flat) drawFlatBackspace(c, x, y) else icons.backspace(c, x, y)
             Action.SPACE -> if (k.flat) drawFlatSpace(c, k, x, y, state)

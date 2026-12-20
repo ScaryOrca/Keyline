@@ -1,6 +1,5 @@
 package com.keyline.ime
 
-import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.Context
 import android.content.res.ColorStateList
@@ -37,7 +36,6 @@ internal class Logins(private val context: Context, private val onChange: () -> 
     /** Counts the answers, to drop the views of one that a later one has replaced. */
     private var answer = 0
 
-    @SuppressLint("UseRequiresApi") // that one is in AndroidX
     @TargetApi(Build.VERSION_CODES.R)
     fun receive(suggestions: List<InlineSuggestion>) {
         if (suggestions.isEmpty()) {
@@ -72,7 +70,6 @@ internal class Logins(private val context: Context, private val onChange: () -> 
         private const val MAX_WIDTH = 300
 
         /** Asks for entries as tall as the suggestion bar, flat on it and in its colors. */
-        @SuppressLint("UseRequiresApi") // that one is in AndroidX
         @TargetApi(Build.VERSION_CODES.R)
         fun request(c: Context): InlineSuggestionsRequest {
             val look = Look(c)
@@ -85,7 +82,6 @@ internal class Logins(private val context: Context, private val onChange: () -> 
             return InlineSuggestionsRequest.Builder(listOf(spec.setStyle(style).build())).build()
         }
 
-        @SuppressLint("UseRequiresApi") // that one is in AndroidX
         @TargetApi(Build.VERSION_CODES.R)
         private fun style(c: Context, look: Look): InlineSuggestionUi.Style {
             fun dp(n: Int) = look.pen.dp(n).toInt()

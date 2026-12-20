@@ -32,7 +32,7 @@ class DecoderTest {
 
     private fun letters(word: String): List<Int> = LanguageModel.keyOf(word)!!.map { it.toInt() }
 
-    /** Taps on the centre of each letter of [word], offset by [shift] key widths. */
+    /** Taps on the center of each letter of [word], offset by [shift] key widths. */
     private fun taps(word: String, shift: Float = 0f): List<Tap> = letters(word).map { Tap.at(Layout.x(it) + shift) }
 
     private fun exactly(word: String): List<Tap> = letters(word).map(Tap::exactly)
@@ -112,7 +112,7 @@ class DecoderTest {
     }
 
     @Test
-    fun centredTapsGiveCommonWords() {
+    fun centeredTapsGiveCommonWords() {
         for (w in listOf("the", "and", "you", "hello", "people", "because", "keyboard")) assertEquals(w, best(taps(w)))
     }
 
@@ -142,7 +142,7 @@ class DecoderTest {
 
     @Test
     fun learnsNewWordsAndUnlearns() {
-        // Slightly off-centre taps for an unknown word read as a common word...
+        // Slightly off-center taps for an unknown word read as a common word...
         val taps = taps("zorb", 0.1f)
         assertNotEquals("zorb", best(taps))
         // ...until the user has written it a few times.
@@ -220,7 +220,7 @@ class DecoderTest {
     }
 
     @Test
-    fun autocorrectFixesANeighbourKey() {
+    fun autocorrectFixesANeighborKey() {
         assertEquals("hello", corrected("hwllo"))
         assertEquals("because", corrected("becausr"))
         assertEquals("people", corrected("peoplw"))

@@ -126,7 +126,7 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
             val shown = pen.ellipsize(items[i], area.width() - pen.dp(60))
             val cx = x + pen.dp(13)
             paint.color = colors.text
-            pen.centred(c, shown, cx, y + pen.dp(0.5f))
+            pen.centered(c, shown, cx, y + pen.dp(0.5f))
             stroke.color = colors.textDim
             val iconX = cx - paint.measureText(shown) / 2f - pen.dp(16)
             when (icon) {
@@ -135,7 +135,7 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
             }
             stroke.color = colors.text
         } else {
-            pen.centred(c, pen.ellipsize(items[i], area.width() - pen.dp(28)), x, y + pen.dp(0.5f))
+            pen.centered(c, pen.ellipsize(items[i], area.width() - pen.dp(28)), x, y + pen.dp(0.5f))
         }
     }
 

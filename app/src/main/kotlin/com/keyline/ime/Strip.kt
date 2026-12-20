@@ -42,13 +42,13 @@ internal class Strip(private val view: View, private val look: Look, private val
         // As much room above them as the strip keeps at its sides.
         val marksY = s.top + margin + pen.dp(4)
         KeySets.MARKS.forEachIndexed { rank, mark ->
-            pen.centred(c, mark, toPx(Layout.x(Layout.atRank(rank))), marksY)
+            pen.centered(c, mark, toPx(Layout.x(Layout.atRank(rank))), marksY)
         }
 
         // One line of letters. Each keeps its QWERTY row as a small stagger, about a
-        // third of a letter, and a colour (light at the top, toward the accent at
+        // third of a letter, and a color (light at the top, toward the accent at
         // the bottom), to help find it without reading as three rows.
-        // Centred between the marks above and the tap dots below.
+        // Centered between the marks above and the tap dots below.
         val middle = (marksY + pen.dp(5) + s.bottom - pen.dp(10.5f)) / 2f
         val pressed = if (tapping == null) -1 else Layout.nearest(toKeys(tapping.downX))
         val a = if (upper) 'A' else 'a'
@@ -63,7 +63,7 @@ internal class Strip(private val view: View, private val look: Look, private val
             }
             val x = toPx(Layout.x(letter))
             val y = middle + (row - 1) * pen.dp(6.5f)
-            pen.centred(c, (a + letter).toString(), x + lean.at(x, y), y)
+            pen.centered(c, (a + letter).toString(), x + lean.at(x, y), y)
             paint.typeface = pen.regular
         }
 

@@ -43,20 +43,20 @@ internal class Pen(private val context: Context) {
         stroke.strokeJoin = if (round) Paint.Join.ROUND else Paint.Join.MITER
     }
 
-    /** [text] centred on a point. */
-    fun centred(c: Canvas, text: String, x: Float, y: Float) = aligned(c, Paint.Align.CENTER, text, x, y)
+    /** [text] centered on a point. */
+    fun centered(c: Canvas, text: String, x: Float, y: Float) = aligned(c, Paint.Align.CENTER, text, x, y)
 
     /** A small note in the middle of somewhere empty. */
     fun note(c: Canvas, text: String, x: Float, y: Float, color: Int) {
         paint.textSize = sp(14)
         paint.color = color
-        centred(c, text, x, y)
+        centered(c, text, x, y)
     }
 
-    /** [text] starting at [x], centred on [y]. */
+    /** [text] starting at [x], centered on [y]. */
     fun fromLeft(c: Canvas, text: String, x: Float, y: Float) = aligned(c, Paint.Align.LEFT, text, x, y)
 
-    /** [text] ending at [x], centred on [y]. */
+    /** [text] ending at [x], centered on [y]. */
     fun toRight(c: Canvas, text: String, x: Float, y: Float) = aligned(c, Paint.Align.RIGHT, text, x, y)
 
     private fun aligned(c: Canvas, align: Paint.Align, text: String, x: Float, y: Float) {

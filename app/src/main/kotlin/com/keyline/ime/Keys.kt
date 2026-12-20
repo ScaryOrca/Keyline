@@ -2,6 +2,9 @@ package com.keyline.ime
 
 import android.graphics.RectF
 
+/** The keyboard a field starts on; symbols and emoji open over it, and return to it. */
+internal enum class Base { STRIP, FULL, NUMBER }
+
 /** What a key that isn't a character does. */
 internal enum class Action {
     /** Opens or closes symbols. */
@@ -26,13 +29,13 @@ internal enum class Action {
 
 /** How a key is drawn. */
 internal enum class Style {
-    /** A character key: the key colour. */
+    /** A character key: the key color. */
     PLAIN,
 
-    /** A control key: the secondary key colour. */
+    /** A control key: the secondary key color. */
     CONTROL,
 
-    /** The enter key: the accent colour. */
+    /** The enter key: the accent color. */
     ACCENT,
 
     /** A letter or symbol with no background, and a preview above it while pressed. */
@@ -84,7 +87,7 @@ internal class Pointer(
     val dy get() = y - downY
 
     /** It has done what it was going to: letting go does nothing. */
-    var cancelled = false
+    var canceled = false
 
     /** A left swipe has started deleting words. */
     var deletingWords = false

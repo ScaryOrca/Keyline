@@ -1,6 +1,5 @@
 package com.keyline.ime
 
-import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.ClipboardManager
 import android.content.SharedPreferences
@@ -23,7 +22,7 @@ import com.keyline.R
 import com.keyline.engine.Decoder
 import com.keyline.engine.LanguageModel
 import com.keyline.engine.Layout
-import java.util.Locale
+import com.keyline.ime.Suggestion.Kind
 import kotlin.concurrent.thread
 
 /**
@@ -49,75 +48,19 @@ class KeylineService :
 
     // ---- the word being typed
 
-    private val taps = ArrayList<Decoder.Tap>()
-
-    /** Which of the [taps] were typed as capitals: each letter's own on the full keyboard, else only the first's. */
-    private val capitals = ArrayList<Boolean>()
-
-    /** Where the word being typed has apostrophes, as how many of the [taps] come before each; only on the full keyboard. */
-    private val apostrophes = ArrayList<Int>()
-
-    /** The word before the one being typed, fixed at its first tap. */
-    private var prevWord: String? = null
-
-    /** Case for the word being typed: fixed at its first tap, or on the full keyboard by its [capitals]. */
-    private var wordShift = KeylineView.SHIFT_OFF
-
-    /**
-     * The word in progress was capitalized by the user away from a sentence
-     * start: a sign it's a name, whose capitals are then learned.
-     */
-    private var wordCapitalizedByUser = false
-
-    /** A word the cursor was put back on, as written; null while typing a new one. */
-    private var resumedWord: String? = null
-
-    /** The current taps were rebuilt from a word's letters, not really tapped. */
-    private var tapsRebuilt = false
-
-    /** The letters as typed, while space would type an autocorrection of them. */
-    private var typed: String? = null
-
-    /**
-     * The word being typed came back by backspace from an autocorrection: it
-     * stays as typed (space keeps it, and so learns it) instead of being corrected again.
-     */
-    private var keepTyped = false
+    /** Empty between words. Replaced, not cleared, so that what was typed can be kept to carry on with. */
+    private var typing = TypedWord()
 
     // ---- shift
 
-    private var shift = KeylineView.SHIFT_OFF
+    private var shift = Shift.OFF
 
     /** Shift was turned on by the user, not by auto-capitals at a sentence start. */
     private var shiftByUser = false
 
-    private class ShiftState(val shift: Int, val byUser: Boolean)
-
-    /**
-     * Shift as it was before the word being typed took its first letter (null if
-     * not known, as for a reopened word): deleting the word's last letter puts it
-     * back, so a capital comes back at once.
-     */
-    private var shiftBeforeWord: ShiftState? = null
-
     // ---- the suggestion bar
 
-    /** A place in the suggestion bar, as decoded (before case is applied). */
-    private class Slot(val text: String, val isEmoji: Boolean = false, val shortcut: Offer? = null)
-
-    /** A shortcut's text to put in, instead of [typed] before the cursor, or of the word being typed if null. */
-    private class Offer(val text: String, val typed: String?)
-
-    private var slots: List<Slot> = emptyList()
-
-    /** The slot space takes while a word is typed: the second, if the letters as typed are to its left. */
-    private var bestSlot = 0
-
-    /** The slots offer next words, punctuation or a copy, not readings of a word being typed. */
-    private var slotsArePunctuation = false
-
-    /** With [slotsArePunctuation]: the slots that are predicted next words. */
-    private var predictions = IntRange.EMPTY
+    private var bar = Suggestions()
 
     /** A word the bar is asking whether to forget, after a long press on it. */
     private var pendingForget: String? = null
@@ -129,11 +72,7 @@ class KeylineService :
         /** The text put in, space and all. */
         val text: String,
         val word: String,
-        val prev: String?,
-        val taps: List<Decoder.Tap>,
-        val capitals: List<Boolean>,
-        val apostrophes: List<Int>,
-        val shift: Int,
+        val typing: TypedWord,
         val learned: Boolean,
         /** It was an autocorrection of what was typed. */
         val corrected: Boolean,
@@ -143,24 +82,11 @@ class KeylineService :
 
     private var lastCommit: Commit? = null
 
-    /** The word being typed as it was, to carry on with. */
-    private class Word(
-        /** As shown in the field. */
-        val text: String,
-        val taps: List<Decoder.Tap>,
-        val capitals: List<Boolean>,
-        val apostrophes: List<Int>,
-        val prev: String?,
-        val shift: Int,
-        val capitalizedByUser: Boolean,
-        val resumed: String?,
-        val rebuilt: Boolean,
-        val keepTyped: Boolean,
-        val shiftBefore: ShiftState?,
-    )
+    /** A word not finished yet, as shown in the field. */
+    private class Unfinished(val text: String, val typing: TypedWord)
 
     /** Just deleted by swiping, and nothing done since: the bar offers to put it back. */
-    private var deleted: Deleted<Word>? = null
+    private var deleted: Deleted<Unfinished>? = null
 
     /** A double space just turned "word " into "word. ". */
     private var periodJustAdded = false
@@ -196,13 +122,10 @@ class KeylineService :
 
     private var newCopy: Copy? = null
 
-    /** The copy in the suggestion bar's first slot, if it is offering one. */
-    private var clipShown: String? = null
-
     /** The copy last pasted: not offered again until something else is copied. */
     private var clipPasted: String? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val clipExpiry = Runnable { if (view != null && isInputViewShown && taps.isEmpty()) refresh() }
+    private val clipExpiry = Runnable { if (view != null && isInputViewShown && typing.isEmpty) refresh() }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
 
     /** The keyboard in the theme now chosen, and the navigation bar with it. */
@@ -210,7 +133,7 @@ class KeylineService :
 
     /** The view again, in a new size; if it is showing, set up for the field as before. */
     private fun remakeView() {
-        if (taps.isNotEmpty()) currentInputConnection?.finishComposingText()
+        if (!typing.isEmpty) currentInputConnection?.finishComposingText()
         resetWord()
         val old = view
         setInputView(onCreateInputView())
@@ -273,13 +196,13 @@ class KeylineService :
         }
     }
 
-    /** The navigation bar in the keyboard's colour, with icons that show on it. */
+    /** The navigation bar in the keyboard's color, with icons that show on it. */
     @Suppress("DEPRECATION")
     private fun styleNavigationBar(v: KeylineView) {
         val w = window?.window ?: return
         // From Android 15 the keyboard draws under the navigation bar itself (and pads for
-        // it); before that the bar is separate, so colour it to match.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) w.navigationBarColor = v.backgroundColour()
+        // it); before that the bar is separate, so color it to match.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) w.navigationBarColor = v.backgroundColor()
         w.setDarkBarIcons(!v.isDark, status = false)
     }
 
@@ -328,15 +251,13 @@ class KeylineService :
     }
 
     /** Android asks how the password manager's entries should look; null where there is no bar for them. */
-    @SuppressLint("UseRequiresApi") // that one is in AndroidX
     @TargetApi(Build.VERSION_CODES.R)
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
-        val onNumberPad = currentInputEditorInfo?.let { Field(it).base } == KeylineView.BASE_NUMBER
+        val onNumberPad = currentInputEditorInfo?.let { Field(it).base } == Base.NUMBER
         return if (onNumberPad) null else Logins.request(this)
     }
 
     /** The password manager's entries for the field, or none if they no longer apply. */
-    @SuppressLint("UseRequiresApi") // that one is in AndroidX
     @TargetApi(Build.VERSION_CODES.R)
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         logins.receive(response.inlineSuggestions)
@@ -370,14 +291,14 @@ class KeylineService :
             it.enterLabel = field.enterLabel
             it.incognito = field.incognito
         }
-        shift = KeylineView.SHIFT_OFF
+        shift = Shift.OFF
         autoCapitalize()
         engine.whenReady(::refresh)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
-        if (taps.isNotEmpty()) currentInputConnection?.finishComposingText()
+        if (!typing.isEmpty) currentInputConnection?.finishComposingText()
         resetWord()
         deleted = null
         engine.save()
@@ -405,7 +326,7 @@ class KeylineService :
         // The cursor left the word being typed (the user tapped elsewhere): keep the text as it is.
         // Updates without a composing span are stale ones from before the current word's
         // composing text was set (for example, from reopening a word), so they are ignored.
-        if (taps.isNotEmpty() && candidatesEnd >= 0 &&
+        if (!typing.isEmpty && candidatesEnd >= 0 &&
             (newSelStart != candidatesEnd || newSelEnd != candidatesEnd)
         ) {
             currentInputConnection?.finishComposingText()
@@ -418,7 +339,7 @@ class KeylineService :
             deleted = null
             refresh()
         }
-        if (taps.isNotEmpty() || newSelStart != newSelEnd || candidatesStart >= 0) return
+        if (!typing.isEmpty || newSelStart != newSelEnd || candidatesStart >= 0) return
         // Nothing being typed and the cursor moved (a deletion the app has now
         // caught up with, or a tap elsewhere): a capital if the app wants one there,
         // unless the user set shift themselves.
@@ -444,22 +365,22 @@ class KeylineService :
         if (key.size > Decoder.MAX_TAPS || cursor < word.length) return
 
         val old = tapHistory[word.lowercase()]
-        tapsRebuilt = old == null || old.size != key.size
-        taps.clear()
-        taps += if (old != null && !tapsRebuilt) old else key.map { Decoder.Tap.at(Layout.x(it.toInt())) }
-        prevWord = previousWordIn(before.dropLast(word.length))
-        wordShift = when {
-            word.length > 1 && word == word.uppercase() -> KeylineView.SHIFT_LOCK
-            word[0].isUpperCase() -> KeylineView.SHIFT_ONCE
-            else -> KeylineView.SHIFT_OFF
+        typing = TypedWord(
+            prev = previousWordIn(before.dropLast(word.length)),
+            shift = when {
+                word.length > 1 && word == word.uppercase() -> Shift.LOCK
+                word[0].isUpperCase() -> Shift.ONCE
+                else -> Shift.OFF
+            },
+        ).apply {
+            rebuilt = old == null || old.size != key.size
+            taps += if (old != null && !rebuilt) old else key.map { Decoder.Tap.at(Layout.x(it.toInt())) }
+            word.filter { LanguageModel.letterOf(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
+            apostrophes += apostrophesOf(word)
+            // Lower case if that loses nothing; "GitHub" stays as it is.
+            resumed = if (shift == Shift.ONCE && !hasInnerCapitals(capitals)) word.lowercase() else word
         }
-        capitals.clear()
-        word.filter { LanguageModel.letterOf(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
-        apostrophes.clear()
-        apostrophes += apostrophesOf(word)
-        // Lower case if that loses nothing; "GitHub" stays as it is.
-        resumedWord = if (wordShift == KeylineView.SHIFT_ONCE && !hasInnerCapitals(capitals)) word.lowercase() else word
-        if (shift != KeylineView.SHIFT_LOCK) setShift(KeylineView.SHIFT_OFF)
+        if (shift != Shift.LOCK) setShift(Shift.OFF)
         forgetLastEdit()
         ic.setComposingRegion(cursor - word.length, cursor)
         refresh()
@@ -472,7 +393,7 @@ class KeylineService :
     override fun onCursor(dir: Int) {
         val ic = currentInputConnection ?: return
         noteOwnEdit() // not picking up words the cursor passes on its way
-        if (taps.isNotEmpty()) {
+        if (!typing.isEmpty) {
             ic.finishComposingText()
             resetWord()
             forgetLastEdit()
@@ -484,12 +405,12 @@ class KeylineService :
     /** The cursor where the finger let go: the word there, picked up to fix. */
     override fun onCursorDone() {
         val ic = currentInputConnection ?: return
-        if (taps.isNotEmpty()) return
+        if (!typing.isEmpty) return
         val text = ic.getExtractedText(ExtractedTextRequest(), 0)
         if (text != null && text.selectionStart == text.selectionEnd && text.selectionStart >= 0) {
             resumeWordAtCursor(text.startOffset + text.selectionStart)
         }
-        if (taps.isEmpty()) {
+        if (typing.isEmpty) {
             autoCapitalize()
             refresh()
         }
@@ -524,13 +445,13 @@ class KeylineService :
         handler.postDelayed(clipExpiry, CLIP_CHIP_MS)
         view?.let {
             it.invalidate() // the symbols bar shows the latest copy
-            if (isInputViewShown && taps.isEmpty()) refresh()
+            if (isInputViewShown && typing.isEmpty) refresh()
         }
     }
 
     /** The copy just made, if the bar should offer it: when not typing a word, for a minute. */
     private fun offeredCopy(): Copy? = newCopy?.takeIf {
-        taps.isEmpty() && !periodJustAdded && lastCommit == null &&
+        typing.isEmpty && !periodJustAdded && lastCommit == null &&
             SystemClock.elapsedRealtime() - it.at < CLIP_CHIP_MS
     }
 
@@ -552,7 +473,7 @@ class KeylineService :
     override fun onPaste(text: String) {
         val ic = currentInputConnection ?: return
         noteOwnEdit()
-        if (taps.isNotEmpty()) {
+        if (!typing.isEmpty) {
             ic.finishComposingText()
             resetWord()
         }
@@ -578,24 +499,21 @@ class KeylineService :
 
     private fun addTap(tap: Decoder.Tap) {
         newCopy = null // typing: the copy is no longer offered
-        if (taps.size >= Decoder.MAX_TAPS) return
-        if (taps.isEmpty()) {
-            prevWord = previousWord()
-            shiftBeforeWord = ShiftState(shift, shiftByUser)
-            wordShift = shift
-            wordCapitalizedByUser = shift == KeylineView.SHIFT_ONCE && shiftByUser && !capsModeHere()
+        if (typing.taps.size >= Decoder.MAX_TAPS) return
+        if (typing.isEmpty) {
+            typing = TypedWord(previousWord(), shift).apply {
+                shiftBefore = ShiftState(this@KeylineService.shift, shiftByUser)
+                capitalizedByUser = shift == Shift.ONCE && shiftByUser && !capsModeHere()
+            }
         }
-        capitals += shift != KeylineView.SHIFT_OFF && (taps.isEmpty() || tap.near)
-        taps += tap
-        if (typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK) else apostrophes.clear()
-        if (shift == KeylineView.SHIFT_ONCE) setShift(KeylineView.SHIFT_OFF) // for one letter
-        resumedWord = null
+        typing.capitals += shift != Shift.OFF && (typing.isEmpty || tap.near)
+        typing.taps += tap
+        if (typing.isOnKeys) typing.shift = caseOf(typing.capitals, shift == Shift.LOCK) else typing.apostrophes.clear()
+        if (shift == Shift.ONCE) setShift(Shift.OFF) // for one letter
+        typing.resumed = null
         forgetLastEdit()
         refresh()
     }
-
-    /** Whether all of the word being typed is from the full keyboard, so that each letter has its own case. */
-    private fun typedOnKeys() = taps.all { it.near }
 
     /**
      * A letter from the full keyboard. It joins the word being typed, as a letter
@@ -610,11 +528,11 @@ class KeylineService :
     }
 
     private fun typeOnKeys(tap: Decoder.Tap, letter: Char) {
-        val capital = shift != KeylineView.SHIFT_OFF
+        val capital = shift != Shift.OFF
         resumeOnKeys()
-        val fits = taps.isEmpty() || typedOnKeys() || capital == (wordShift == KeylineView.SHIFT_LOCK)
-        val full = taps.size >= Decoder.MAX_TAPS // too long to decode: the rest as is
-        if (!field.isPassword && fits && !full && (taps.isNotEmpty() || !wordCharBeforeCursor())) {
+        val fits = typing.isEmpty || typing.isOnKeys || capital == (typing.shift == Shift.LOCK)
+        val full = typing.taps.size >= Decoder.MAX_TAPS // too long to decode: the rest as is
+        if (!field.isPassword && fits && !full && (!typing.isEmpty || !wordCharBeforeCursor())) {
             addTap(tap)
             return
         }
@@ -627,10 +545,10 @@ class KeylineService :
      * that a letter more only adds to it: its own taps may be read as another word.
      */
     private fun resumeOnKeys() {
-        val word = resumedWord ?: return
-        taps.clear()
-        word.mapNotNullTo(taps) { Decoder.Tap.key(it) }
-        tapsRebuilt = true
+        val word = typing.resumed ?: return
+        typing.taps.clear()
+        word.mapNotNullTo(typing.taps) { Decoder.Tap.key(it) }
+        typing.rebuilt = true
     }
 
     /**
@@ -638,11 +556,11 @@ class KeylineService :
      * False if there is no such word.
      */
     private fun addApostrophe(): Boolean {
-        if (taps.isEmpty() || view?.isFull != true) return false
+        if (typing.isEmpty || view?.isFull != true) return false
         resumeOnKeys()
-        if (!typedOnKeys()) return false
-        apostrophes += taps.size
-        resumedWord = null
+        if (!typing.isOnKeys) return false
+        typing.apostrophes += typing.taps.size
+        typing.resumed = null
         forgetLastEdit()
         refresh()
         return true
@@ -657,8 +575,8 @@ class KeylineService :
     override fun onSpace() {
         noteOwnEdit()
         val ic = currentInputConnection ?: return
-        if (taps.isNotEmpty()) {
-            val best = currentBest()
+        if (!typing.isEmpty) {
+            val best = bar.best
             if (best != null) commitWord(best, addSpace = true) else commitLiteral(" ")
             return
         }
@@ -701,10 +619,10 @@ class KeylineService :
         // A letter not on the keys carries on the word as typed: it is kept, not
         // accepted and learned as a word of its own.
         val letter = text.codePointCount(0, text.length) == 1 && Character.isLetter(text.codePointAt(0))
-        val best = currentBest()
+        val best = bar.best
         // So does a mark that may be part of a shortcut ("w/o").
-        val joins = letter || (taps.isNotEmpty() && shortcuts.mayBecome(beforeCursor() + text))
-        if (taps.isNotEmpty() && best != null && !joins) commitWord(best, addSpace = endsWord)
+        val joins = letter || (!typing.isEmpty && shortcuts.mayBecome(beforeCursor() + text))
+        if (!typing.isEmpty && best != null && !joins) commitWord(best, addSpace = endsWord)
         // "word ." becomes "word. ": punctuation goes before the space we added.
         if (endsWord && lastCommit != null && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
             ic.deleteSurroundingText(1, 0)
@@ -730,8 +648,8 @@ class KeylineService :
     override fun onEnter() {
         noteOwnEdit()
         val ic = currentInputConnection ?: return
-        if (taps.isNotEmpty()) {
-            val best = currentBest()
+        if (!typing.isEmpty) {
+            val best = bar.best
             if (best != null) {
                 commitWord(best, addSpace = false)
             } else {
@@ -752,22 +670,22 @@ class KeylineService :
     override fun onBackspace() {
         noteOwnEdit()
         val ic = currentInputConnection ?: return
-        if (taps.isNotEmpty()) {
-            if (apostrophes.lastOrNull() == taps.size) {
-                apostrophes.removeAt(apostrophes.lastIndex)
+        if (!typing.isEmpty) {
+            if (typing.apostrophes.lastOrNull() == typing.taps.size) {
+                typing.apostrophes.removeAt(typing.apostrophes.lastIndex)
             } else {
-                taps.removeAt(taps.lastIndex)
-                capitals.removeAt(capitals.lastIndex)
-                if (resumedWord == null && typedOnKeys()) wordShift = caseOf(capitals, shift == KeylineView.SHIFT_LOCK)
+                typing.taps.removeAt(typing.taps.lastIndex)
+                typing.capitals.removeAt(typing.capitals.lastIndex)
+                if (typing.resumed == null && typing.isOnKeys) typing.shift = caseOf(typing.capitals, shift == Shift.LOCK)
             }
             // A reopened word loses its last letter, as written, not re-read from its taps.
-            val left = resumedWord?.dropLast(1)
-            if (taps.isEmpty() || left?.isEmpty() == true) {
+            val left = typing.resumed?.dropLast(1)
+            if (typing.isEmpty || left?.isEmpty() == true) {
                 ic.commitText("", 1) // clears the composing text
                 restoreShiftBeforeWord()
             } else if (left != null) {
-                resumedWord = left
-                ic.setComposingText(applyCase(left, wordShift), 1)
+                typing.resumed = left
+                ic.setComposingText(applyCase(left, typing.shift), 1)
             }
             refresh()
             return
@@ -788,18 +706,15 @@ class KeylineService :
         lastCommit = null
         if (ic.getTextBeforeCursor(commit.text.length, 0)?.toString() != commit.text) return false
         ic.deleteSurroundingText(commit.text.length, 0)
-        if (commit.learned) engine.decoder?.let { unlearnWords(it.languageModel, commit.word, commit.prev) }
-        taps.clear()
-        taps += commit.taps
-        capitals.clear()
-        capitals += commit.capitals
-        apostrophes.clear()
-        apostrophes += commit.apostrophes
+        if (commit.learned) engine.decoder?.let { unlearnWords(it.languageModel, commit.word, commit.typing.prev) }
         commit.replaced?.let { ic.commitText(it, 1) }
-        prevWord = commit.prev
-        wordShift = commit.shift
-        // An autocorrection taken back: what was typed, as typed, the correction offered second.
-        keepTyped = commit.corrected
+        typing = TypedWord(commit.typing.prev, commit.typing.shift).apply {
+            taps += commit.typing.taps
+            capitals += commit.typing.capitals
+            apostrophes += commit.typing.apostrophes
+            // An autocorrection taken back: what was typed, as typed, the correction offered second.
+            keepTyped = commit.corrected
+        }
         refresh()
         return true
     }
@@ -810,10 +725,10 @@ class KeylineService :
         val ic = currentInputConnection ?: return
         forgetLastEdit()
         val before = ic.getTextBeforeCursor(Deleted.REACH, 0)?.toString()
-        if (taps.isNotEmpty()) {
-            val word = wordBeingTyped()
-            if (before?.endsWith(word.text) == true) {
-                deleted = Deleted.from(before, before.dropLast(word.text.length), word)
+        if (!typing.isEmpty) {
+            val text = textShown()
+            if (before?.endsWith(text) == true) {
+                deleted = Deleted.from(before, before.dropLast(text.length), Unfinished(text, typing))
             }
             ic.commitText("", 1)
             resetWord()
@@ -827,7 +742,7 @@ class KeylineService :
         val kept = withoutLastWord(before)
         // Not over a selection, which putting the text back would replace.
         if (ic.getSelectedText(0).isNullOrEmpty()) {
-            val now = Deleted.from<Word>(before, kept)
+            val now = Deleted.from<Unfinished>(before, kept)
             deleted = if (earlier?.isAt(before) == true) earlier.after(now) else now.takeIf { it.text.isNotBlank() }
         }
         ic.deleteSurroundingText(before.length - kept.length, 0)
@@ -842,7 +757,7 @@ class KeylineService :
     }
 
     /** Puts back what was deleted; a word that was being typed is again. */
-    private fun putBack(text: Deleted<Word>) {
+    private fun putBack(text: Deleted<Unfinished>) {
         val ic = currentInputConnection ?: return
         val word = text.word
         val finished = text.text.dropLast(word?.text?.length ?: 0)
@@ -853,28 +768,9 @@ class KeylineService :
             return
         }
         ic.setComposingText(word.text, 1)
-        carryOnWith(word)
-        if (shift != KeylineView.SHIFT_LOCK) setShift(KeylineView.SHIFT_OFF)
+        typing = word.typing
+        if (shift != Shift.LOCK) setShift(Shift.OFF)
         refresh()
-    }
-
-    private fun wordBeingTyped() = Word(
-        textShown(), taps.toList(), capitals.toList(), apostrophes.toList(), prevWord, wordShift,
-        wordCapitalizedByUser, resumedWord, tapsRebuilt, keepTyped, shiftBeforeWord,
-    )
-
-    private fun carryOnWith(word: Word) {
-        resetWord()
-        taps += word.taps
-        capitals += word.capitals
-        apostrophes += word.apostrophes
-        prevWord = word.prev
-        wordShift = word.shift
-        wordCapitalizedByUser = word.capitalizedByUser
-        resumedWord = word.resumed
-        tapsRebuilt = word.rebuilt
-        keepTyped = word.keepTyped
-        shiftBeforeWord = word.shiftBefore
     }
 
     // ---------------------------------------------------------------- shift
@@ -883,20 +779,20 @@ class KeylineService :
         val double = view?.isDoubleShiftTap() == true
         // Mid-word on the strip, shift cycles the case of that word: as typed, Capitalized,
         // UPPER. On the full keyboard it is for the next letter, as at any other time.
-        if (taps.isNotEmpty() && view?.isFull != true) {
-            wordShift = (wordShift + 1) % 3
-            for (i in capitals.indices) {
-                capitals[i] = wordShift == KeylineView.SHIFT_LOCK || (wordShift == KeylineView.SHIFT_ONCE && i == 0)
+        if (!typing.isEmpty && view?.isFull != true) {
+            typing.shift = typing.shift.next()
+            for (i in typing.capitals.indices) {
+                typing.capitals[i] = typing.shift == Shift.LOCK || (typing.shift == Shift.ONCE && i == 0)
             }
-            wordCapitalizedByUser = wordShift == KeylineView.SHIFT_ONCE && prevWord != null
+            typing.capitalizedByUser = typing.shift == Shift.ONCE && typing.prev != null
             refresh()
             return
         }
         setShift(
             when {
-                shift == KeylineView.SHIFT_OFF -> KeylineView.SHIFT_ONCE
-                shift == KeylineView.SHIFT_ONCE && double -> KeylineView.SHIFT_LOCK
-                else -> KeylineView.SHIFT_OFF
+                shift == Shift.OFF -> Shift.ONCE
+                shift == Shift.ONCE && double -> Shift.LOCK
+                else -> Shift.OFF
             },
         )
         shiftByUser = true
@@ -908,7 +804,7 @@ class KeylineService :
      * with the deletion yet.
      */
     private fun restoreShiftBeforeWord() {
-        val before = shiftBeforeWord
+        val before = typing.shiftBefore
         resetWord()
         if (before == null) {
             autoCapitalize()
@@ -919,9 +815,9 @@ class KeylineService :
     }
 
     private fun autoCapitalize() {
-        if (shift == KeylineView.SHIFT_LOCK) return
+        if (shift == Shift.LOCK) return
         shiftByUser = false
-        setShift(if (capsModeHere()) KeylineView.SHIFT_ONCE else KeylineView.SHIFT_OFF)
+        setShift(if (capsModeHere()) Shift.ONCE else Shift.OFF)
     }
 
     /** Whether the app wants a capital at the cursor (a sentence start, say). */
@@ -931,7 +827,7 @@ class KeylineService :
         return type != InputType.TYPE_NULL && ic.getCursorCapsMode(type) != 0
     }
 
-    private fun setShift(state: Int) {
+    private fun setShift(state: Shift) {
         shift = state
         view?.shift = state
     }
@@ -953,23 +849,20 @@ class KeylineService :
             refresh()
             return
         }
-        clipShown?.takeIf { slot == 0 }?.let {
-            onPaste(it)
-            return
-        }
-        val picked = slots.getOrNull(slot) ?: return
-        when {
-            picked.text.isEmpty() -> return
-            picked.shortcut != null -> expand(picked.shortcut)
-            slotsArePunctuation && slot in predictions -> commitPrediction(picked.text)
-            picked.isEmoji -> {
+        val picked = bar.items.getOrNull(slot) ?: return
+        when (picked.kind) {
+            Kind.WORD -> commitWord(picked.text, addSpace = !field.exact) // no space after part of an address
+            Kind.EMOJI -> {
                 // The word as it stands, a space, then the emoji: "pizza 🍕".
                 finishWord()
                 forgetLastEdit()
                 commitLiteral(picked.text + " ")
             }
-            slotsArePunctuation -> pickPunctuation(picked.text)
-            else -> commitWord(picked.text, addSpace = !field.exact) // no space after part of an address
+            Kind.NEXT -> commitPrediction(picked.text)
+            Kind.MARK -> pickPunctuation(picked.text)
+            Kind.SHORTCUT -> expand(picked)
+            Kind.COPY -> onPaste(picked.full)
+            Kind.UNDO -> {} // done above
         }
     }
 
@@ -992,9 +885,8 @@ class KeylineService :
     /** Asks whether to forget a word held down in the bar, if it is a known one. */
     override fun onSuggestionLongPress(slot: Int) {
         val view = view ?: return
-        val held = slots.getOrNull(slot) ?: return
-        val mark = slotsArePunctuation && slot !in predictions // predictions can be forgotten
-        if (held.isEmoji || held.shortcut != null || held.text.isEmpty() || mark || pendingForget != null) return
+        val held = bar.items.getOrNull(slot) ?: return
+        if (pendingForget != null || held.kind != Kind.WORD && held.kind != Kind.NEXT) return
         val words = engine.decoder?.languageModel ?: return
         if (!words.knows(held.text)) return // nothing to forget
         pendingForget = held.text
@@ -1008,178 +900,83 @@ class KeylineService :
      */
     private fun refresh() {
         pendingForget = null // any other input dismisses the question
-        typed = null
-        clipShown = null
-        predictions = IntRange.EMPTY
-        slotsArePunctuation = taps.isEmpty()
-        bestSlot = 0
-
-        var highlight = -1
-        var visibleSlots = 3
-        val undo = deleted
-        val copy = offeredCopy()
-        val shortcut = if (taps.isEmpty()) shortcutBeforeCursor() else null
-        if (taps.isNotEmpty()) {
-            slots = readings()
-            highlight = bestSlot
+        if (typing.isEmpty) {
+            bar = between()
+        } else {
+            bar = readings()
             // A reopened word stays exactly as written until the user changes it.
             // An autocorrected word shows as typed until space swaps it.
-            if (resumedWord == null) {
-                currentInputConnection?.setComposingText(textShown(), 1)
-            }
-            val offered = shortcutTyped() ?: shortcutBeforeCursor()
-            if (offered != null) slots = slots.toMutableList().apply { add(bestSlot + 1, offered) }
-        } else if (undo != null) {
-            // Words just deleted: to put back, then the likely next words.
-            val next = if (field.isPassword) emptyList()
-            else predictionsAtCursor().filter { !it.equals(undo.text.trim(), ignoreCase = true) }
-            slots = (listOf(preview(undo.text, sensitive = field.isPassword)) + next).map { Slot(it) }
-            predictions = 1..next.size
-            if (next.isEmpty()) visibleSlots = 1
-        } else if (shortcut != null) {
-            slots = listOf(shortcut)
-            visibleSlots = 1
-        } else if (copy != null) {
-            // Just copied: offered to paste, alone in the bar.
-            clipShown = copy.text
-            slots = listOf(Slot(preview(asPasted(copy.text), copy.sensitive)))
-            visibleSlots = 1
-        } else if (periodJustAdded) {
-            slots = PUNCTUATION
-            visibleSlots = PUNCTUATION.size
-            highlight = PERIOD_SLOT
-        } else {
-            // After a word and a space: the likely next words, then (right after a
-            // committed word) the punctuation marks.
-            val next = if (field.isPassword) emptyList() else predictionsAtCursor()
-            val marks = if (lastCommit != null) PUNCTUATION else emptyList()
-            predictions = next.indices
-            slots = next.map { Slot(it) } + marks
-            visibleSlots = if (next.isNotEmpty() && marks.isEmpty()) 3 else PUNCTUATION.size
-            // Nothing else to offer: the latest copy (from the last hour), to paste.
-            val recent = if (slots.isEmpty()) recentClip() else null
-            if (recent != null) {
-                clipShown = recent
-                slots = listOf(Slot(preview(asPasted(recent), sensitive = false)))
-                visibleSlots = 1
-            }
+            if (typing.resumed == null) currentInputConnection?.setComposingText(textShown(), 1)
+            (shortcutTyped() ?: shortcutBeforeCursor())?.let { bar = bar.withNext(it) }
         }
 
         val view = view ?: return
-        val shown = Array(slots.size) { i ->
-            when {
-                i in predictions -> applyCase(slots[i].text, shift)
-                slotsArePunctuation || slots[i].shortcut != null -> slots[i].text
-                else -> applyCase(slots[i].text, wordShift)
+        val shown = bar.items.map {
+            when (it.kind) {
+                Kind.WORD -> applyCase(it.text, typing.shift)
+                Kind.NEXT -> applyCase(it.text, shift)
+                else -> it.text
             }
         }
-        val icon = when {
-            clipShown != null -> SuggestionBar.Icon.CLIPBOARD
-            taps.isEmpty() && undo != null -> SuggestionBar.Icon.UNDO
+        val icon = when (bar.items.firstOrNull()?.kind) {
+            Kind.COPY -> SuggestionBar.Icon.CLIPBOARD
+            Kind.UNDO -> SuggestionBar.Icon.UNDO
             else -> null
         }
-        view.setSuggestions(shown, highlight, visibleSlots, icon)
-        view.setTapMarks(taps.map { it.x })
+        view.setSuggestions(shown.toTypedArray(), bar.boxed, bar.room, icon)
+        view.setTapMarks(typing.taps.map { it.x })
         showLogins()
     }
 
-    /** The word being typed as the field shows it. */
-    private fun textShown() = applyCase(resumedWord ?: typed ?: slots[bestSlot].text, wordShift)
+    /** What to offer with no word being typed. */
+    private fun between(): Suggestions {
+        // Words just deleted: to put back, then the likely next words.
+        deleted?.let { undo ->
+            val next = nextWords().filter { !it.text.equals(undo.text.trim(), ignoreCase = true) }
+            val back = Suggestion(preview(undo.text, sensitive = field.isPassword), Kind.UNDO)
+            return Suggestions(listOf(back) + next, room = if (next.isEmpty()) 1 else 3)
+        }
+        shortcutBeforeCursor()?.let { return alone(it) }
+        offeredCopy()?.let { return alone(toPaste(it.text, it.sensitive)) }
+        if (periodJustAdded) return Suggestions(PUNCTUATION, boxed = PERIOD, room = PUNCTUATION.size)
+        // After a word and a space: the likely next words, then (right after a
+        // committed word) the punctuation marks.
+        val next = nextWords()
+        val marks = if (lastCommit != null) PUNCTUATION else emptyList()
+        if (next.isEmpty() && marks.isEmpty()) {
+            // Nothing else to offer: the latest copy (from the last hour), to paste.
+            recentClip()?.let { return alone(toPaste(it, sensitive = false)) }
+        }
+        return Suggestions(next + marks, room = if (next.isNotEmpty() && marks.isEmpty()) 3 else PUNCTUATION.size)
+    }
 
-    /**
-     * What the taps may mean, with emoji for the likeliest: the letters as typed,
-     * then what space takes ([bestSlot]), unless that is the same, then the others.
-     */
-    private fun readings(): List<Slot> {
+    private fun alone(item: Suggestion) = Suggestions(listOf(item), room = 1)
+
+    private fun toPaste(copy: String, sensitive: Boolean) = Suggestion(preview(asPasted(copy), sensitive), Kind.COPY, full = copy)
+
+    /** The word being typed as the field shows it. */
+    private fun textShown() = applyCase(typing.resumed ?: bar.typed ?: bar.best.orEmpty(), typing.shift)
+
+    /** What the taps may mean. */
+    private fun readings(): Suggestions {
         val decoder = engine.decoder
         if (decoder == null) {
             // Still loading: the nearest letters.
-            val letters = taps.map { 'a' + if (it.isExact) it.exact else Layout.nearest(it.x) }
-            return listOf(Slot(letters.joinToString("")))
+            val letters = typing.taps.map { 'a' + if (it.isExact) it.exact else Layout.nearest(it.x) }
+            return Suggestions(listOf(Suggestion(letters.joinToString(""), Kind.WORD)), boxed = 0)
         }
-        val result = decoder.decode(taps, prevWord, 6, 4)
-        // Autocorrect: the full keyboard's letters, not a word, likely meant as one, or
-        // a word with capitals of its own ("github", "london").
-        // Not if it has capitals inside: those were put there on purpose.
-        val exact = taps.all { it.isExact }
-        val ownCapitals = exact && hasInnerCapitals(capitals)
-        val correctable = autocorrect && resumedWord == null && typedOnKeys() && !ownCapitals && shortcutTyped() == null
-        val literal = withApostrophes(if (ownCapitals) withCapitals(result.literal, capitals) else result.literal, apostrophes)
-        val spelled = when {
-            !correctable -> null
-            apostrophes.isEmpty() -> ownSpelling(decoder.languageModel, literal)
-            else -> withApostropheFixed(decoder, result, literal)
-        }
-        val slip = if (apostrophes.isEmpty()) Decoder.autocorrection(result)?.word else null
-        val fix = if (correctable && !keepTyped) slip ?: spelled else null
-        // Letters all picked exactly (the full keyboard, the magnifier) stay as
-        // typed; the bar still offers completions and fixes.
-        val first = resumedWord ?: fix
-            ?: literal.takeIf { it.isNotEmpty() && exact }
-        var words = suggestionsFor(result, first)
-        // "café" right after "cafe", and the other way round; also if "cafe" is only the letters tapped.
-        val accents = listOf(words[0], result.literal).flatMap(decoder.languageModel::otherAccents).take(MAX_OTHER_ACCENTS)
-        if (accents.isNotEmpty()) words = (words.take(1) + accents + words.drop(1)).distinctBy { it.lowercase() }
-        // After "don'", "don't" before the rest; and not the letters without the apostrophe.
-        if (apostrophes.isNotEmpty()) {
-            words = words.take(1) + words.drop(1).filter { it != result.literal }
-                .sortedByDescending { it.startsWith(literal, ignoreCase = true) }
-        }
-        val emoji = if (field.exact) emptyList() else emojiFor(words[0])
-        // At a sentence start "london" is already London: nothing to take back.
-        if (fix != null && applyCase(fix, wordShift) != applyCase(literal, wordShift)) typed = literal
-        // The letters as typed (on the strip, those nearest the taps), so a tap keeps them.
-        val raw = typed ?: literal.takeIf { resumedWord == null && !exact && !it.equals(words[0], ignoreCase = true) }
-        bestSlot = if (raw != null) 1 else 0
-        return buildList {
-            raw?.let { add(Slot(it)) }
-            add(Slot(words[0]))
-            // Capitals taken back by backspace: still offered.
-            val offered = spelled.takeIf { keepTyped }
-            offered?.let { add(Slot(it)) }
-            // The first emoji near the front, to show without scrolling, the others at the end.
-            emoji.take(1).mapTo(this) { Slot(it, isEmoji = true) }
-            words.drop(1).filter { !it.equals(raw, ignoreCase = true) && it != offered }.mapTo(this) { Slot(it) }
-            emoji.drop(1).mapTo(this) { Slot(it, isEmoji = true) }
-        }
-    }
-
-    /** The spelling of [word] with the accents the user gives it, or the dictionary's capitals, if it has others. */
-    private fun ownSpelling(words: LanguageModel, word: String): String? {
-        words.preferredAccents(word)?.let { return it }
-        val i = words.find(word)
-        return if (i < 0 || words.isBlocked(i)) null else words.word(i).takeIf { it != word }
-    }
-
-    /**
-     * What a word typed as [typed], apostrophe and all, was likely meant as, if not
-     * that: the same ending on a word with its own slip or capitals ("wuoldn't",
-     * "john's"). Null to keep it, as for "don'", which may become "don't".
-     */
-    private fun withApostropheFixed(decoder: Decoder, result: Decoder.Result, typed: String): String? {
-        val words = decoder.languageModel
-        ownSpelling(words, typed)?.let { return it }
-        if (words.knows(typed)) return null
-        if ((result.words + result.completions).any { it.word.startsWith(typed, ignoreCase = true) }) return null
-        val ending = typed.substring(typed.lastIndexOf('\''))
-        fun fits(word: String) = ' ' !in word && word.endsWith(ending) && word.count { it == '\'' } == apostrophes.size
-        Decoder.autocorrection(result)?.word?.takeIf(::fits)?.let { return it }
-        // Possessives, and a closing quote, go on any word.
-        if (apostrophes.size > 1 || ending !in listOf("'", "'s")) return null
-        val start = decoder.decode(taps.take(apostrophes[0]), prevWord, 6, 0)
-        val word = Decoder.autocorrection(start)?.word ?: ownSpelling(words, start.literal)
-        return word?.takeIf { ' ' !in it && '\'' !in it }?.plus(ending)
+        return readings(typing, decoder, autocorrect && shortcutTyped() == null) { if (field.exact) emptyList() else emojiFor(it) }
     }
 
     /** The shortcut the word being typed spells, to offer. */
-    private fun shortcutTyped(): Slot? {
-        if (field.isPassword || apostrophes.isNotEmpty() || shortcuts.items.isEmpty()) return null
+    private fun shortcutTyped(): Suggestion? {
+        if (field.isPassword || typing.apostrophes.isNotEmpty() || shortcuts.items.isEmpty()) return null
         val touch = engine.decoder?.touchModel ?: return null
-        return shortcuts.spelled(taps, touch)?.let { offer(it, null, capital = wordShift != KeylineView.SHIFT_OFF) }
+        return shortcuts.spelled(typing.taps, touch)?.let { offer(it, null, capital = typing.shift != Shift.OFF) }
     }
 
     /** The shortcut before the cursor, for one with marks or digits in it: "@@". */
-    private fun shortcutBeforeCursor(): Slot? {
+    private fun shortcutBeforeCursor(): Suggestion? {
         if (field.isPassword || shortcuts.items.isEmpty()) return null
         val typed = beforeCursor()
         return shortcuts.find(typed)?.let { offer(it, typed, capital = typed[0].isUpperCase()) }
@@ -1190,14 +987,14 @@ class KeylineService :
         currentInputConnection?.getTextBeforeCursor(CONTEXT_LENGTH, 0)?.toString()?.takeLastWhile { !it.isWhitespace() }.orEmpty()
 
     /** [capital]: typed with one, as at a sentence start, so its text starts with one too, if with a word. */
-    private fun offer(item: Shortcuts.Item, typed: String?, capital: Boolean): Slot {
+    private fun offer(item: Shortcuts.Item, typed: String?, capital: Boolean): Suggestion {
         val plain = item.text.takeWhile { !it.isWhitespace() }.all { it.isLetter() || it == '\'' || it in SENTENCE_PUNCTUATION }
-        val text = if (capital && plain) applyCase(item.text, KeylineView.SHIFT_ONCE) else item.text
-        return Slot(preview(text, sensitive = false), shortcut = Offer(text, typed))
+        val text = if (capital && plain) applyCase(item.text, Shift.ONCE) else item.text
+        return Suggestion(preview(text, sensitive = false), Kind.SHORTCUT, full = text, typed = typed)
     }
 
     /** Puts in a shortcut's text. Backspace straight after brings back what was typed. */
-    private fun expand(offer: Offer) {
+    private fun expand(offer: Suggestion) {
         val ic = currentInputConnection ?: return
         if (offer.typed != null) {
             ic.finishComposingText()
@@ -1205,14 +1002,11 @@ class KeylineService :
             ic.deleteSurroundingText(offer.typed.length, 0)
             resetWord()
         }
-        val addSpace = !field.exact && !offer.text.last().isWhitespace()
-        val text = offer.text + if (addSpace) " " else ""
+        val addSpace = !field.exact && !offer.full.last().isWhitespace()
+        val text = offer.full + if (addSpace) " " else ""
         ic.commitText(text, 1)
         lastCommit = if (addSpace) {
-            Commit(
-                text, offer.text, prevWord, taps.toList(), capitals.toList(), emptyList(), wordShift,
-                learned = false, corrected = false, replaced = offer.typed,
-            )
+            Commit(text, offer.full, typing, learned = false, corrected = false, replaced = offer.typed)
         } else {
             null
         }
@@ -1229,42 +1023,33 @@ class KeylineService :
         return engine.emojiFor(word).map(tones::toned)
     }
 
-    /**
-     * Predicted next words for the word before the cursor, when the cursor follows
-     * a word and a space; none otherwise.
-     */
-    private fun predictionsAtCursor(): List<String> {
+    /** The words likely to come next, when the cursor follows a word and a space; none otherwise. */
+    private fun nextWords(): List<Suggestion> {
+        if (field.isPassword) return emptyList()
         val decoder = engine.decoder ?: return emptyList()
         val before = currentInputConnection?.getTextBeforeCursor(CONTEXT_LENGTH, 0)?.toString()
         if (before == null || before.length < 2 || !before.endsWith(' ')) return emptyList()
         val prev = previousWordIn(before) ?: return emptyList()
-        return decoder.languageModel.predict(prev, MAX_PREDICTIONS)
+        return decoder.languageModel.predict(prev, MAX_PREDICTIONS).map { Suggestion(it, Kind.NEXT) }
     }
-
-    /** The boxed suggestion: what space, enter or punctuation will commit. */
-    private fun currentBest(): String? =
-        if (slotsArePunctuation) null else slots.getOrNull(bestSlot)?.text?.ifEmpty { null }
 
     // ------------------------------------------------------------ committing
 
     /** Accepts the word being typed, if any, with a space. */
     private fun finishWord() {
-        val best = currentBest()
-        if (taps.isNotEmpty() && best != null) commitWord(best, addSpace = true)
+        val best = bar.best
+        if (!typing.isEmpty && best != null) commitWord(best, addSpace = true)
     }
 
     private fun commitWord(word: String, addSpace: Boolean) {
         val ic = currentInputConnection ?: return
-        val text = applyCase(word, wordShift) + if (addSpace) " " else ""
+        val text = applyCase(word, typing.shift) + if (addSpace) " " else ""
         ic.commitText(text, 1)
 
-        val learned = field.learning && word != resumedWord && learn(word)
-        if (!tapsRebuilt && !field.incognito) tapHistory[word.lowercase()] = taps.toList()
+        val learned = field.learning && word != typing.resumed && learn(word)
+        if (!typing.rebuilt && !field.incognito) tapHistory[word.lowercase()] = typing.taps.toList()
         lastCommit = if (addSpace) {
-            Commit(
-                text, word, prevWord, taps.toList(), capitals.toList(), apostrophes.toList(), wordShift, learned,
-                corrected = typed != null && word != typed,
-            )
+            Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed)
         } else {
             null
         }
@@ -1279,15 +1064,15 @@ class KeylineService :
     /** Learns from the word being typed, accepted as [word]. Returns whether it was one to learn. */
     private fun learn(word: String): Boolean {
         val decoder = engine.decoder ?: return false
-        val learned = learnWords(decoder.languageModel, word, prevWord)
+        val learned = learnWords(decoder.languageModel, word, typing.prev)
         // A name capitalized by hand mid-sentence keeps its capital from now on.
         val name = withoutPossessive(word, decoder.languageModel::contains)
-        if (wordCapitalizedByUser && wordShift == KeylineView.SHIFT_ONCE && ' ' !in name && name == name.lowercase()) {
-            decoder.languageModel.setForm(applyCase(name, KeylineView.SHIFT_ONCE))
+        if (typing.capitalizedByUser && typing.shift == Shift.ONCE && ' ' !in name && name == name.lowercase()) {
+            decoder.languageModel.setForm(applyCase(name, Shift.ONCE))
         }
         val key = LanguageModel.keyOf(word)
-        if (key != null && key.size == taps.size && !tapsRebuilt) {
-            for ((tap, letter) in taps.zip(key.asIterable())) {
+        if (key != null && key.size == typing.taps.size && !typing.rebuilt) {
+            for ((tap, letter) in typing.taps.zip(key.asIterable())) {
                 if (!tap.isExact) decoder.touchModel.observe(tap.x, letter.toInt())
             }
         }
@@ -1308,7 +1093,7 @@ class KeylineService :
             engine.noteChange()
         }
         // Backspace straight after takes the whole word back out (no taps to reopen).
-        lastCommit = Commit(text, word, prev, emptyList(), emptyList(), emptyList(), shift, learned, corrected = false)
+        lastCommit = Commit(text, word, TypedWord(prev, shift), learned, corrected = false)
         lastSpaceTime = System.currentTimeMillis()
         periodJustAdded = false
         refresh()
@@ -1317,7 +1102,7 @@ class KeylineService :
 
     private fun commitLiteral(text: String) {
         val ic = currentInputConnection ?: return
-        if (taps.isNotEmpty()) {
+        if (!typing.isEmpty) {
             ic.finishComposingText()
             resetWord()
         }
@@ -1327,16 +1112,7 @@ class KeylineService :
     }
 
     private fun resetWord() {
-        taps.clear()
-        capitals.clear()
-        apostrophes.clear()
-        resumedWord = null
-        tapsRebuilt = false
-        prevWord = null
-        wordShift = KeylineView.SHIFT_OFF
-        wordCapitalizedByUser = false
-        shiftBeforeWord = null
-        keepTyped = false
+        typing = TypedWord()
     }
 
     /** Something else has happened since the last word or sentence end: nothing to reopen or swap. */
@@ -1359,15 +1135,10 @@ class KeylineService :
         const val SENTENCE_PUNCTUATION = ".,!?:;"
 
         /** Offered in the suggestion bar right after a word or a sentence end. */
-        val PUNCTUATION = listOf(",", ".", "?", "!", ":").map { Slot(it) }
-        const val PERIOD_SLOT = 1
+        val PUNCTUATION = listOf(",", ".", "?", "!", ":").map { Suggestion(it, Kind.MARK) }
+        const val PERIOD = 1
 
-        /** Most suggestions shown for a word; the bar scrolls past the first few. */
-        const val MAX_SUGGESTIONS = 8
         const val MAX_PREDICTIONS = 3
-
-        /** Most spellings of a word with other accents offered. */
-        const val MAX_OTHER_ACCENTS = 2
 
         /** Two spaces this close together end a sentence. */
         const val DOUBLE_SPACE_MS = 800L
@@ -1389,54 +1160,5 @@ class KeylineService :
 
         /** How much text before the cursor is read to find the previous word. */
         const val CONTEXT_LENGTH = 48
-
-        fun isWordChar(c: Char) = c.isLetter() || c == '\''
-
-        /** The last word of [s], ignoring trailing spaces; null after punctuation, or at a fresh sentence. */
-        fun previousWordIn(s: String): String? = s.trimEnd(' ').takeLastWhile(::isWordChar).ifEmpty { null }
-
-        /** A copy as the bar shows it: on one line, or dots if it is a password. */
-        fun preview(text: String, sensitive: Boolean): String {
-            if (sensitive) return "••••••"
-            val line = text.trim().replace(Regex("\\s+"), " ")
-            return if (line.length > 40) line.take(40) + "…" else line
-        }
-
-        /**
-         * The best reading first (what space types), or [first] if given, then the
-         * other readings and completions by score, without repeats.
-         */
-        fun suggestionsFor(r: Decoder.Result, first: String?): List<String> {
-            val best = first ?: r.words.firstOrNull()?.word ?: r.literal
-            val others = (r.words + r.completions).sortedByDescending { it.score }.map { it.word }
-            return (listOf(best) + others).distinctBy { it.lowercase() }.take(MAX_SUGGESTIONS)
-        }
-
-        /**
-         * Learns what was accepted: one word, or two (a missed space, "of the"), the
-         * second after the first.
-         */
-        fun learnWords(words: LanguageModel, text: String, prev: String?): Boolean {
-            if (' ' !in text) return words.learn(withoutPossessive(text, words::contains), prev)
-            val first = text.substringBefore(' ')
-            val a = words.learn(first, prev)
-            val b = words.learn(text.substringAfter(' '), first)
-            return a || b
-        }
-
-        /** Takes back [learnWords]. */
-        fun unlearnWords(words: LanguageModel, text: String, prev: String?) {
-            val first = text.substringBefore(' ')
-            words.unlearn(withoutPossessive(first, words::contains), prev)
-            if (' ' in text) words.unlearn(text.substringAfter(' '), first)
-        }
-
-        fun applyCase(word: String, shift: Int): String = when (shift) {
-            KeylineView.SHIFT_LOCK -> word.uppercase(Locale.getDefault())
-            // "iPhone" starts a sentence as it is.
-            KeylineView.SHIFT_ONCE if word.drop(1).any { it.isUpperCase() } -> word
-            KeylineView.SHIFT_ONCE -> word.take(1).uppercase(Locale.getDefault()) + word.drop(1)
-            else -> word
-        }
     }
 }

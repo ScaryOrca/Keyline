@@ -1,6 +1,5 @@
 package com.keyline.ime
 
-import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.content.Context
 import android.os.Build
@@ -165,7 +164,6 @@ internal class KeylineColors(
             tonalText = WHITE,
         )
 
-        @SuppressLint("UseRequiresApi") // that one is in AndroidX
         @TargetApi(Build.VERSION_CODES.S)
         private fun wallpaperDark(c: Context): KeylineColors {
             val low = c.getColor(android.R.color.system_neutral2_900)
@@ -188,7 +186,6 @@ internal class KeylineColors(
             )
         }
 
-        @SuppressLint("UseRequiresApi") // that one is in AndroidX
         @TargetApi(Build.VERSION_CODES.S)
         private fun wallpaperLight(c: Context): KeylineColors {
             val key = c.getColor(android.R.color.system_neutral1_10)

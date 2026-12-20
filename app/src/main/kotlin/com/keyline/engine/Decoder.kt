@@ -56,7 +56,7 @@ class Decoder(
             get() = exact >= 0
 
         companion object {
-            /** A key pressed on the full keyboard, which may have been a neighbour. */
+            /** A key pressed on the full keyboard, which may have been a neighbor. */
             fun key(letter: Int) = Tap(Layout.x(letter), letter, near = true)
 
             /** A letter of a word from the full keyboard's keys, plain or with an accent; null for other characters. */
@@ -333,7 +333,7 @@ class Decoder(
         /**
          * Log costs, on the full keyboard, of a skipped letter or extra tap, and of two
          * letters typed the other way round. Tuned on held-out sentences with typos made
-         * in each way: this balance fixes about 94% of neighbour slips and swaps, 97% of
+         * in each way: this balance fixes about 94% of neighbor slips and swaps, 97% of
          * extra or doubled letters and 74% of skipped ones. They go with KEY_SIGMA: a
          * wider one finds words with more keys missed, but fewer of those with a slip.
          */
@@ -343,7 +343,7 @@ class Decoder(
         /**
          * Log likelihood of pressing key `[i]` when meaning letter `[j]`, on the full
          * keyboard's QWERTY grid: falling off with the square of the distance in keys,
-         * so a neighbour costs about 3 and two keys away about 12.
+         * so a neighbor costs about 3 and two keys away about 12.
          */
         private val NEAR: Array<FloatArray> = run {
             val kx = FloatArray(Layout.LETTERS)
@@ -415,7 +415,7 @@ class Decoder(
             return if (last) max(best, before) else best
         }
 
-        /** The best score of the word whose [letters] begin at [from], two neighbouring taps the other way round. */
+        /** The best score of the word whose [letters] begin at [from], two neighboring taps the other way round. */
         private fun withSwap(table: Array<FloatArray>, letters: ByteArray, from: Int): Double {
             val n = table.size
             var all = 0.0
