@@ -3,9 +3,12 @@ package com.keyline.ime
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -48,6 +51,28 @@ internal abstract class Screen : Activity() {
         styleWindow()
     }
 
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        // After each layout, so rows added later (a search, a list filling in) show presses too.
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnGlobalLayoutListener { showPresses(content) }
+    }
+
+    /**
+     * Gives each view that can be tapped a shade over it while pressed: square,
+     * as the keyboard's keys are, in the text color, faint.
+     */
+    private fun showPresses(view: View) {
+        if (view.hasOnClickListeners() && view !is EditText) {
+            val press = ColorStateList.valueOf(pressColor())
+            val ripple = view.foreground as? RippleDrawable
+            if (ripple == null) view.foreground = RippleDrawable(press, null, ColorDrawable(Color.WHITE)) else ripple.setColor(press)
+        }
+        if (view is ViewGroup) for (i in 0 until view.childCount) showPresses(view.getChildAt(i))
+    }
+
+    private fun pressColor() = palette.text and 0xFFFFFF or (PRESS_ALPHA shl 24)
+
     override fun onStart() {
         super.onStart()
         // The theme and the settings may have been changed on another screen.
@@ -81,6 +106,7 @@ internal abstract class Screen : Activity() {
 
     protected fun repaint(view: View) {
         (view.tag as? Painter)?.paint()
+        (view.foreground as? RippleDrawable)?.setColor(ColorStateList.valueOf(pressColor()))
         if (view is SetupView) view.invalidate()
         if (view is ViewGroup) for (i in 0 until view.childCount) repaint(view.getChildAt(i))
     }
@@ -338,5 +364,10 @@ internal abstract class Screen : Activity() {
     protected fun note(text: Int): View = label(getString(text), 14, regular) { it.dim }.apply {
         setLineSpacing(dp(2).toFloat(), 1f)
         pad(22, 8, 22, 16)
+    }
+
+    private companion object {
+        /** How strong the shade over a pressed row or button is, of 255. */
+        const val PRESS_ALPHA = 0x2E
     }
 }
