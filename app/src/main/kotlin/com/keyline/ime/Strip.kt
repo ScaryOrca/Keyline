@@ -5,7 +5,7 @@ import android.graphics.RectF
 import android.view.View
 import com.keyline.engine.Layout
 
-/** The one line of letters. */
+/** The one line of letters, or of numbers in their place. */
 internal class Strip(private val view: View, private val look: Look, private val lean: Lean) {
     private val pen = look.pen
     private val paint = pen.paint
@@ -13,6 +13,16 @@ internal class Strip(private val view: View, private val look: Look, private val
 
     /** Where it is; empty when another keyboard is showing. */
     val area = RectF()
+
+    /** Numbers show, not letters. */
+    var numbers = false
+        set(on) {
+            field = on
+            numbersUsed = false
+        }
+
+    /** One of the numbers has been typed since they opened: a space then goes back to letters. */
+    var numbersUsed = false
 
     /** Positions of the current word's taps, in key widths. */
     var tapMarks: List<Float> = emptyList()
@@ -27,6 +37,15 @@ internal class Strip(private val view: View, private val look: Look, private val
     fun toKeys(px: Float): Float =
         ((px - margin) / (view.width - 2 * margin) * Layout.WIDTH).coerceIn(0f, Layout.WIDTH)
 
+    /** The place in [KeySets.STRIP_NUMBERS] at pixel x: each is as wide as the next. */
+    private fun numberAt(px: Float): Int =
+        ((px - margin) / numberWidth).toInt().coerceIn(KeySets.STRIP_NUMBERS.indices)
+
+    private val numberWidth get() = (view.width - 2 * margin) / KeySets.STRIP_NUMBERS.length
+
+    /** The number or mark at pixel x. */
+    fun number(px: Float): String = KeySets.STRIP_NUMBERS[numberAt(px)].toString()
+
     private fun toPx(keys: Float): Float = margin + keys / Layout.WIDTH * (view.width - 2 * margin)
 
     /** Draws it, letters in capitals if [upper], with the one under finger [tapping] lit. */
@@ -34,7 +53,25 @@ internal class Strip(private val view: View, private val look: Look, private val
         val s = area
         paint.color = colors.strip
         c.drawRect(s, paint)
+        if (numbers) drawNumbers(c, tapping) else drawLetters(c, upper, tapping)
+    }
 
+    /** One line, spread evenly: the digits bright, the marks as the lower letters are. */
+    private fun drawNumbers(c: Canvas, tapping: Pointer?) {
+        val pressed = if (tapping == null) -1 else numberAt(tapping.downX)
+        val y = area.centerY()
+        paint.textSize = pen.sp(22)
+        KeySets.STRIP_NUMBERS.forEachIndexed { i, number ->
+            paint.color = if (i == pressed) colors.accent else if (number.isDigit()) colors.text else colors.rows[2]
+            paint.typeface = if (i == pressed) pen.medium else pen.regular
+            val x = margin + (i + 0.5f) * numberWidth
+            pen.centered(c, number.toString(), x + lean.at(x, y), y)
+        }
+        paint.typeface = pen.regular
+    }
+
+    private fun drawLetters(c: Canvas, upper: Boolean, tapping: Pointer?) {
+        val s = area
         // Small marks along the top, each above the letter whose magnifier slot holds it,
         // to show where to hold for them. Only a guide: a tap there types a letter.
         paint.textSize = pen.sp(11)

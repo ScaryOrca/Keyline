@@ -36,7 +36,8 @@ import kotlin.math.max
  * ```
  *
  * On the strip: tap to type, hold to magnify and slide to pick an exact letter,
- * swipe left to delete a word, right for space, up for the full keyboard.
+ * swipe left to delete a word, right for space, up for the full keyboard, down
+ * for numbers in place of the letters (up or down again goes back).
  *
  * The full keyboard, for web addresses, email and passwords, or a swipe up on
  * the strip (a swipe down goes back):
@@ -342,6 +343,7 @@ internal class KeylineView(context: Context) : View(context) {
         slide?.cancel()
         base = b
         symbols = false
+        strip.numbers = false
         panel = Panel.NONE
         relayout()
     }
@@ -354,6 +356,7 @@ internal class KeylineView(context: Context) : View(context) {
 
     fun setSymbols(on: Boolean) = change(symbols != on || panel != Panel.NONE) {
         symbols = on
+        strip.numbers = false
         symbolPage = 0
         panel = Panel.NONE
     }
@@ -361,6 +364,12 @@ internal class KeylineView(context: Context) : View(context) {
     fun setEmoji(on: Boolean) = change(on == (panel == Panel.NONE)) {
         panel = if (on) Panel.EMOJI else Panel.NONE
         if (on) emoji.open()
+    }
+
+    /** Swaps the strip's letters for numbers, or back. */
+    private fun setNumbers(on: Boolean) {
+        strip.numbers = on
+        invalidate()
     }
 
     /** Slides between the strip and the full keyboard. */
@@ -726,7 +735,7 @@ internal class KeylineView(context: Context) : View(context) {
             !it.canceled && (it.region == Region.STRIP || it.region == Region.KEY && it.swiping)
         } ?: return
         val enter = enterLabel.takeIf { enterGesture }
-        if (guide.draw(c, p, width.toFloat(), keyboardHeight(), enter)) postInvalidateOnAnimation()
+        if (guide.draw(c, p, width.toFloat(), keyboardHeight(), enter, toLetters = strip.numbers)) postInvalidateOnAnimation()
     }
 
     // ----------------------------------------------------------------- touch
@@ -819,7 +828,7 @@ internal class KeylineView(context: Context) : View(context) {
                 onHold(p, CHOICES_MS) { clips.openChoices(p, popups) }
             }
             Region.SEARCH_RESULTS -> startDrag(p, search.scroll)
-            Region.STRIP -> onHold(p, MAGNIFIER_MS) { startMagnifier(p) }
+            Region.STRIP -> if (!strip.numbers) onHold(p, MAGNIFIER_MS) { startMagnifier(p) }
             Region.KEY -> if (key != null) downOnKey(p, key)
             else -> {}
         }
@@ -957,8 +966,8 @@ internal class KeylineView(context: Context) : View(context) {
         }
         invalidate() // the swipe guide and the keys' lean follow the finger
         if (abs(p.dx) > sizes.swipe || abs(p.dy) > sizes.swipe) cancelTimers(p) // a swipe, not a hold
-        // Sideways by a swipe's length, or up until the guide is in full: no longer a tap.
-        if (abs(p.dx) > sizes.swipe || guide.isFull(p.dx, p.dy)) p.strayed = true
+        // Sideways or down by a swipe's length, or up until the guide is in full: no longer a tap.
+        if (abs(p.dx) > sizes.swipe || p.dy > sizes.swipe || guide.isFull(p.dx, p.dy)) p.strayed = true
         maybeDeleteWords(p)
     }
 
@@ -994,7 +1003,7 @@ internal class KeylineView(context: Context) : View(context) {
         maybeDeleteWords(p)
     }
 
-    /** A finger on the strip that would type a letter if let go now. */
+    /** A finger on the strip that would type a letter (or number) if let go now. */
     private fun isStripTap(p: Pointer) = p.region == Region.STRIP && !p.canceled && magnifier?.owner !== p &&
         abs(p.dx) <= sizes.swipe && abs(p.dy) <= sizes.swipe
 
@@ -1085,17 +1094,29 @@ internal class KeylineView(context: Context) : View(context) {
             swipedToEnter(p) -> {
                 // From any swipe, even after deleting: where the finger lets go counts.
                 click()
-                listener.onEnter()
+                enter()
             }
-            swipedRight(p) -> listener.onSpace()
+            swipedRight(p) -> space()
             p.dy < -sizes.swipe -> {
                 click()
-                slideTo(full = true)
+                if (strip.numbers) setNumbers(false) else slideTo(full = true)
             }
-            !p.deletingWords && !p.strayed -> {
+            p.dy > sizes.swipe && !p.deletingWords -> {
                 click()
-                listener.onLetterTap(strip.toKeys(p.downX))
+                setNumbers(!strip.numbers)
             }
+            !p.deletingWords && !p.strayed -> tapStrip(p)
+        }
+    }
+
+    /** Types the letter or number a finger went down on. */
+    private fun tapStrip(p: Pointer) {
+        click()
+        if (strip.numbers) {
+            strip.numbersUsed = true
+            listener?.onText(strip.number(p.downX))
+        } else {
+            listener?.onLetterTap(strip.toKeys(p.downX))
         }
     }
 
@@ -1103,8 +1124,7 @@ internal class KeylineView(context: Context) : View(context) {
     private fun settleStripTap(p: Pointer) {
         cancelTimers(p)
         p.canceled = true
-        click()
-        listener?.onLetterTap(strip.toKeys(p.downX))
+        tapStrip(p)
     }
 
     private fun upOnKey(p: Pointer, listener: Listener) {
@@ -1114,9 +1134,9 @@ internal class KeylineView(context: Context) : View(context) {
             p.deletingWords && swipedLeft(p) -> {} // deleted while the finger moved
             swipedToEnter(p) -> {
                 click()
-                if (searching) showSearchResults() else listener.onEnter()
+                if (searching) showSearchResults() else enter()
             }
-            swipedRight(p) -> if (searching) search.space() else listener.onSpace()
+            swipedRight(p) -> space()
         }
     }
 
@@ -1159,10 +1179,22 @@ internal class KeylineView(context: Context) : View(context) {
             Action.LETTERS -> animateChange { setSymbols(false) }
             Action.EMOJI -> animateChange { setEmoji(true) }
             Action.SHIFT -> listener?.onShift()
-            Action.SPACE -> if (searching) search.space() else listener?.onSpace()
-            Action.ENTER -> listener?.onEnter()
+            Action.SPACE -> space()
+            Action.ENTER -> enter()
             Action.SEARCH -> showSearchResults()
         }
+    }
+
+    /** A space, which also ends a number: back to letters. */
+    private fun space() {
+        if (searching) return search.space()
+        if (strip.numbersUsed) setNumbers(false)
+        listener?.onSpace()
+    }
+
+    private fun enter() {
+        setNumbers(false)
+        listener?.onEnter()
     }
 
     // ---- deleting, and keeping on
