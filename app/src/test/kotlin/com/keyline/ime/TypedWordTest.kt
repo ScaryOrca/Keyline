@@ -52,6 +52,17 @@ class TypedWordTest {
     }
 
     @Test
+    fun shiftCyclesTheCaseOfSelectedText() {
+        assertEquals("Hello There", nextCase("hello there"))
+        assertEquals("HELLO THERE", nextCase("Hello There"))
+        assertEquals("hello there", nextCase("HELLO THERE"))
+        assertEquals("This Is Fine", nextCase("This is fine"))
+        assertEquals("Don't Stop (Well-Known)", nextCase("don't stop (well-known)"))
+        assertEquals("Iphone", nextCase("iPhone"))
+        for (same in listOf("42", " ", "!?")) assertEquals(same, nextCase(same))
+    }
+
+    @Test
     fun caseIsApplied() {
         assertEquals("Hello", applyCase("hello", Shift.ONCE))
         assertEquals("HELLO", applyCase("hello", Shift.LOCK))

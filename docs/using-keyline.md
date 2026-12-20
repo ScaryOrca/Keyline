@@ -26,6 +26,8 @@ Keyboard, Typing, Backup, Gestures and About.
 - Sliding back to the start before letting go cancels a swipe, and no letter is
   typed. A word already deleted stays deleted, until you put it back from the bar.
 - Mid-word, shift cycles the word through as typed, Capitalized and UPPER.
+- With text selected, shift cycles it through lower case, Capitalized Words and UPPER.
+  It stays selected, to tap again. This works on the full keyboard too.
 
 Compact mode hides the bottom row. Shift moves to the top left, backspace and
 enter to the top right, and space is a swipe. With the enter swipe on, the enter

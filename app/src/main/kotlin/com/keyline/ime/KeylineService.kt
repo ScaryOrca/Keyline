@@ -58,6 +58,10 @@ class KeylineService :
     /** Shift was turned on by the user, not by auto-capitals at a sentence start. */
     private var shiftByUser = false
 
+    /** The selection in the field, as the app last told it: start and end, or -1 if not known. */
+    private var selStart = -1
+    private var selEnd = -1
+
     // ---- the suggestion bar
 
     private var bar = Suggestions()
@@ -284,6 +288,8 @@ class KeylineService :
         forgetLastEdit()
         deleted = null
         field = Field(info)
+        selStart = info.initialSelStart
+        selEnd = info.initialSelEnd
         autocorrect = Prefs.autocorrect(this) && field.suitsAutocorrect
         view?.let {
             it.setBase(field.base)
@@ -323,6 +329,8 @@ class KeylineService :
         candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        selStart = newSelStart
+        selEnd = newSelEnd
         // The cursor left the word being typed (the user tapped elsewhere): keep the text as it is.
         // Updates without a composing span are stale ones from before the current word's
         // composing text was set (for example, from reopening a word), so they are ignored.
@@ -776,6 +784,7 @@ class KeylineService :
     // ---------------------------------------------------------------- shift
 
     override fun onShift() {
+        if (typing.isEmpty && changeCaseOfSelection()) return
         val double = view?.isDoubleShiftTap() == true
         // Mid-word on the strip, shift cycles the case of that word: as typed, Capitalized,
         // UPPER. On the full keyboard it is for the next letter, as at any other time.
@@ -796,6 +805,26 @@ class KeylineService :
             },
         )
         shiftByUser = true
+    }
+
+    /**
+     * With text selected, the next case for it: lower case, Capitalized words,
+     * UPPER, and round again; it stays selected. False if nothing is selected.
+     */
+    private fun changeCaseOfSelection(): Boolean {
+        val ic = currentInputConnection ?: return false
+        if (selStart < 0 || selEnd <= selStart) return false
+        val selected = ic.getSelectedText(0)?.toString()
+        if (selected.isNullOrEmpty() || selected.length != selEnd - selStart) return false
+        val changed = nextCase(selected)
+        if (changed != selected) {
+            val start = selStart
+            ic.beginBatchEdit()
+            ic.commitText(changed, 1)
+            ic.setSelection(start, start + changed.length)
+            ic.endBatchEdit()
+        }
+        return true
     }
 
     /**
