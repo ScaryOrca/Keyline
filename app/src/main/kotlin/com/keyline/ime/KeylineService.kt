@@ -240,6 +240,10 @@ class KeylineService :
             Prefs.ENTER_GESTURE -> view.enterGesture = Prefs.enterGesture(this)
             Prefs.SWIPE_GUIDE -> view.swipeGuide = Prefs.swipeGuide(this)
             Prefs.NUMBER_ROW -> view.numberRow = Prefs.numberRow(this)
+            Prefs.CLEAN_LINKS -> {
+                view.cleanLinks = Prefs.cleanLinks(this)
+                if (isInputViewShown) refresh()
+            }
             Prefs.HIDE_COMMA -> view.hideComma = Prefs.hideComma(this)
             Prefs.RECENT_EMOJI -> view.reloadRecentEmoji()
             // Once, if both change together (an import).
@@ -260,6 +264,7 @@ class KeylineService :
         v.swipeGuide = Prefs.swipeGuide(this)
         v.numberRow = Prefs.numberRow(this)
         v.hideComma = Prefs.hideComma(this)
+        v.cleanLinks = Prefs.cleanLinks(this)
         v.clipHistory = clipHistory
         styleNavigationBar(v)
         return KeyboardFrame(v).also {
@@ -540,6 +545,9 @@ class KeylineService :
             ?.text
     }
 
+    /** [text] as it is pasted: without the tracking in its links, if the user wants that. */
+    private fun asPasted(text: String) = if (Prefs.cleanLinks(this)) Links.clean(text) else text
+
     /** Pastes [text]: a word being typed is kept as it stands first. */
     override fun onPaste(text: String) {
         val ic = currentInputConnection ?: return
@@ -548,7 +556,7 @@ class KeylineService :
             ic.finishComposingText()
             resetWord()
         }
-        ic.commitText(text, 1)
+        ic.commitText(asPasted(text), 1)
         newCopy = null // pasted: no longer offered
         clipPasted = text
         forgetLastEdit()
@@ -1034,7 +1042,7 @@ class KeylineService :
         } else if (copy != null) {
             // Just copied: offered to paste, alone in the bar.
             clipShown = copy.text
-            slots = listOf(Slot(preview(copy.text, copy.sensitive)))
+            slots = listOf(Slot(preview(asPasted(copy.text), copy.sensitive)))
             visibleSlots = 1
         } else if (periodJustAdded) {
             slots = PUNCTUATION
@@ -1052,7 +1060,7 @@ class KeylineService :
             val recent = if (slots.isEmpty()) recentClip() else null
             if (recent != null) {
                 clipShown = recent
-                slots = listOf(Slot(preview(recent, sensitive = false)))
+                slots = listOf(Slot(preview(asPasted(recent), sensitive = false)))
                 visibleSlots = 1
             }
         }

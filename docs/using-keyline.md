@@ -130,6 +130,13 @@ the dictionary's words you have told Keyline to forget, to allow them again.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
   and copies made in a password field or incognito, are never kept.
 
+- Clean links, under Typing, takes the tracking out of links as you paste them from
+  the bar or the clipboard: `utm_source` and its like, what sites such as YouTube and
+  Amazon add when you share, and addresses that only pass you on, like
+  `google.com/url`. Anything it doesn't know stays, as the page may need it. The
+  original stays copied, so the app's own Paste still gives that. Short links can't be
+  looked up, as Keyline has no internet access.
+
 ## Password managers
 
 On Android 11 or newer, the suggestion bar shows what your password manager has for a

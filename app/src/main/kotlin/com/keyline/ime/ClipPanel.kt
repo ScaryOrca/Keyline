@@ -25,6 +25,9 @@ internal class ClipPanel(private val view: View, private val look: Look) {
 
     var history: ClipHistory? = null
 
+    /** Shows links as they will be pasted, without their tracking. */
+    var cleanLinks = false
+
     /** What the list shows. */
     private var items: List<ClipHistory.Item> = emptyList()
 
@@ -169,5 +172,5 @@ internal class ClipPanel(private val view: View, private val look: Look) {
         }
     }
 
-    private fun oneLine(s: String) = s.trim().replace(Regex("\\s+"), " ")
+    private fun oneLine(s: String) = (if (cleanLinks) Links.clean(s) else s).trim().replace(Regex("\\s+"), " ")
 }

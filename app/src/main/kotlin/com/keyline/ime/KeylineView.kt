@@ -146,6 +146,9 @@ internal class KeylineView(context: Context) : View(context) {
     /** The clipboard's history, for the symbols bar and the clipboard panel. */
     var clipHistory: ClipHistory? by clips::history
 
+    /** Links lose their tracking when pasted: the clipboard shows them that way. */
+    var cleanLinks: Boolean by clips::cleanLinks
+
     /** An incognito field: nothing used in it is remembered. */
     var incognito: Boolean by emoji::incognito
 
