@@ -113,6 +113,31 @@ internal fun applyCase(word: String, shift: Shift): String = when (shift) {
     Shift.OFF -> word
 }
 
+/**
+ * Selected text in the next case: lower case becomes Capitalized (each word's
+ * first letter), that becomes UPPER, and UPPER becomes lower case. Text in no
+ * one case, such as a sentence, is taken as lower case.
+ */
+internal fun nextCase(text: String): String {
+    val locale = Locale.getDefault()
+    val lower = text.lowercase(locale)
+    val capitalized = capitalizeWords(lower)
+    return when (text) {
+        text.uppercase(locale) -> lower
+        capitalized -> text.uppercase(locale)
+        else -> capitalized
+    }
+}
+
+/** [text] with the first letter of each word in capitals: after anything but a letter, digit or apostrophe. */
+private fun capitalizeWords(text: String): String = buildString(text.length) {
+    var start = true
+    for (c in text) {
+        append(if (start) c.titlecaseChar() else c)
+        start = !(c.isLetterOrDigit() || c == '\'' || c == '’')
+    }
+}
+
 internal fun isWordChar(c: Char) = c.isLetter() || c == '\''
 
 /** The last word of [s], ignoring trailing spaces; null after punctuation, or at a fresh sentence. */
