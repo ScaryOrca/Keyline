@@ -1,7 +1,9 @@
 package com.keyline.ime
 
+import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.View
 import com.keyline.engine.Layout
 
@@ -16,10 +18,24 @@ internal class Strip(private val view: View, private val look: Look, private val
 
     /** Numbers show, not letters. */
     var numbers = false
-        set(on) {
-            field = on
-            numbersUsed = false
-        }
+        private set
+
+    /** A change between letters and numbers, sliding: when it began, and whether the line moves down. */
+    private class Change(val at: Long, val down: Boolean)
+
+    private var change: Change? = null
+
+    /**
+     * Shows numbers or letters. With [down] given, the new line slides in that way
+     * (down: from above) as the old one leaves, unless the phone has animations off.
+     */
+    fun showNumbers(on: Boolean, down: Boolean? = null) {
+        if (on == numbers) return
+        numbers = on
+        numbersUsed = false
+        change = if (down != null && ValueAnimator.areAnimatorsEnabled()) Change(SystemClock.uptimeMillis(), down) else null
+        view.invalidate()
+    }
 
     /** One of the numbers has been typed since they opened: a space then goes back to letters. */
     var numbersUsed = false
@@ -53,7 +69,33 @@ internal class Strip(private val view: View, private val look: Look, private val
         val s = area
         paint.color = colors.strip
         c.drawRect(s, paint)
+        val change = change
+        val t = if (change == null) 1f else view.progress(SystemClock.uptimeMillis() - change.at, SLIDE_MS)
+        if (change == null || t >= 1f) {
+            this.change = null
+            drawLine(c, numbers, upper, tapping)
+            return
+        }
+        // Quick at first, settling at the end.
+        val e = 1f - (1f - t) * (1f - t) * (1f - t)
+        val d = pen.dp(SLIDE_DP) * if (change.down) 1 else -1
+        c.save()
+        c.clipRect(s)
+        faded(c, 1f - e, e * d) { drawLine(c, !numbers, upper, null) }
+        faded(c, e, (e - 1f) * d) { drawLine(c, numbers, upper, tapping) }
+        c.restore()
+    }
+
+    private fun drawLine(c: Canvas, numbers: Boolean, upper: Boolean, tapping: Pointer?) {
         if (numbers) drawNumbers(c, tapping) else drawLetters(c, upper, tapping)
+    }
+
+    /** Draws with [draw] at [alpha], moved down by [dy]. */
+    private inline fun faded(c: Canvas, alpha: Float, dy: Float, draw: () -> Unit) {
+        c.saveLayerAlpha(area, (255 * alpha).toInt())
+        c.translate(0f, dy)
+        draw()
+        c.restore()
     }
 
     /** One line, spread evenly: the digits bright, the marks as the lower letters are. */
@@ -111,5 +153,11 @@ internal class Strip(private val view: View, private val look: Look, private val
             c.drawCircle(toPx(x), s.bottom - pen.dp(7), pen.dp(3.5f), paint)
         }
         paint.alpha = 255
+    }
+
+    private companion object {
+        /** How long letters and numbers take to swap, and how far they move. */
+        const val SLIDE_MS = 160L
+        const val SLIDE_DP = 28f
     }
 }
