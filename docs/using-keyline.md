@@ -130,6 +130,25 @@ the dictionary's words you have told Keyline to forget, to allow them again.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
   and copies made in a password field or incognito, are never kept.
 
+## Password managers
+
+On Android 11 or newer, the suggestion bar shows what your password manager has for a
+login. Tap an entry to fill it in. Typing brings back the usual suggestions, and
+emptying the field brings back the entries. A copy from the last minute keeps a
+clipboard icon in front of them, to paste.
+
+To set it up:
+
+1. Choose the password manager as the phone's autofill service, in Android's settings.
+2. If it has an option to show suggestions in the keyboard, turn that on. In
+   Bitwarden it is under Settings, Autofill, Display autofill suggestions: choose Inline.
+3. In browsers based on Chromium, choose "Autofill using another service" in the
+   browser's own autofill settings, then restart the browser.
+
+The password manager draws the entries itself. Keyline can't read them, and doesn't
+see the password that is filled in. Number fields, such as PINs, have no suggestion bar,
+so there the password manager shows its own popup, if it has one.
+
 ## Appearance and vibration
 
 - Themes: Follow phone (Light or Dark, with the phone), Light, Dark, Black for OLED

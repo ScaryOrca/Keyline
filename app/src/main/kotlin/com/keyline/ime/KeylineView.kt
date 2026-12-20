@@ -3,6 +3,7 @@ package com.keyline.ime
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -138,6 +139,9 @@ internal class KeylineView(context: Context) : View(context) {
     // ---- what the service sets
 
     var listener: Listener? = null
+
+    /** Called when [freeBar] or [barColor] may have changed. */
+    var onBarChange: () -> Unit = {}
 
     /** The clipboard's history, for the symbols bar and the clipboard panel. */
     var clipHistory: ClipHistory? by clips::history
@@ -294,6 +298,7 @@ internal class KeylineView(context: Context) : View(context) {
         fade.start {
             look.colors = from.toward(to, it)
             invalidate()
+            onBarChange()
             onFrame()
         }
     }
@@ -448,6 +453,7 @@ internal class KeylineView(context: Context) : View(context) {
         }
         val s = KeyboardSlide(from, snapshot(w, toHeight), fromHeight, toHeight)
         slide = s
+        onBarChange()
         requestLayout() // as tall as the taller of the two for the slide
         s.start(onFrame = ::invalidate) {
             slide = null
@@ -550,6 +556,7 @@ internal class KeylineView(context: Context) : View(context) {
             base == BASE_NUMBER -> layout.addNumberPad(w, numberKey)
             else -> layoutStrip(w)
         }
+        onBarChange()
     }
 
     private fun layoutStrip(w: Int) {
@@ -566,6 +573,36 @@ internal class KeylineView(context: Context) : View(context) {
             layout.addStripRow(w, bottom)
         }
         suggestions.layout()
+    }
+
+    val barHeight get() = sizes.bar.toInt()
+
+    val barColor get() = colors.bar
+
+    /**
+     * Puts in [into] where the suggestions are, in the view, and says whether other
+     * views may cover them: not while a finger is on a letter, as its popup or the
+     * magnifier goes there, nor mid-slide.
+     */
+    fun freeBar(into: Rect): Boolean {
+        if (slide != null || suggestions.area.isEmpty) return false
+        if (pointers.values.any { !it.cancelled && (it.region == Region.STRIP || it.key?.style == Style.BARE) }) return false
+        suggestions.area.round(into)
+        into.offset(0, sizes.band)
+        return true
+    }
+
+    /** The clipboard icon, as in the suggestion bar. */
+    fun drawClipboard(c: Canvas, x: Float, y: Float) {
+        pen.stroke.color = colors.textDim
+        look.icons.clipboard(c, x, y, pen.dp(8), colors.bar)
+        pen.stroke.color = colors.text
+    }
+
+    /** A copy tapped outside this view. */
+    fun paste(text: String) {
+        click()
+        listener?.onPaste(text)
     }
 
     private fun regionAt(x: Float, y: Float): Region = when {
@@ -697,6 +734,7 @@ internal class KeylineView(context: Context) : View(context) {
         try {
             return handleTouch(e)
         } finally {
+            if (e.actionMasked != MotionEvent.ACTION_MOVE) onBarChange()
             e.offsetLocation(0f, sizes.band.toFloat())
         }
     }

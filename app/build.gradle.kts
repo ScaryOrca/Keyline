@@ -3,7 +3,7 @@ plugins {
 }
 
 /** The app's version, as major.minor or major.minor.patch: the one place to change it. */
-val appVersion = "0.2"
+val appVersion = "0.3"
 
 /** The release key, if there is one to sign with (see docs/releasing.md). */
 val keystore: String? = System.getenv("KEYLINE_KEYSTORE")
@@ -53,6 +53,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.autofill:autofill:1.3.0") // how password managers are told what entries should look like
     testImplementation("junit:junit:4.13.2")
 }
 

@@ -34,6 +34,7 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 - Text shortcuts, such as "omw" for "on my way"
 - Emoji with search and skin tones
 - Clipboard history with pinned items
+- Logins from your password manager in the suggestion bar, on Android 11 or newer
 - No internet permission: what it learns stays on the phone unless you export it,
   and nothing is learned in password fields or incognito tabs
 - Export and import, to move to another phone
@@ -105,8 +106,8 @@ noise of 0.4 of a key (one standard deviation).
 
 ## License
 
-The code is under the [MIT license](LICENSE). The bundled data and font keep their
-own licenses:
+The code is under the [MIT license](LICENSE). The bundled data, font and library
+keep their own licenses:
 
 | What | Source | License |
 |---|---|---|
@@ -114,4 +115,5 @@ own licenses:
 | How common names are (in `words.txt`) | [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer; the names themselves are from [Wikidata](https://www.wikidata.org) (CC0) and added by hand | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Word pairs (`bigrams.txt`) and capitals | [Tatoeba](https://tatoeba.org) | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Emoji lists, names and keywords (`emoji*.txt`) | [Unicode](https://unicode.org/Public/emoji/latest/) and [CLDR](https://github.com/unicode-org/cldr-json) | [Unicode License v3](https://www.unicode.org/license.txt) |
+| AndroidX Autofill | [Android Open Source Project](https://developer.android.com/jetpack/androidx/releases/autofill) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Host Grotesk | [The Host Grotesk Project Authors](https://github.com/Element-Type/HostGrotesk) | [SIL OFL 1.1](app/src/main/assets/fonts/HostGrotesk-OFL.txt) |
