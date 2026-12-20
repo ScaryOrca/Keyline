@@ -382,6 +382,35 @@ class DecoderTest {
         assertEquals("jalapeño", fixed("jalspeño"))
     }
 
+    /** What two words typed on the strip, with [first] tapped off to one side, are read again as. */
+    private fun reread(first: String, second: String, shift: Float): String? {
+        val a = decoder.decode(taps(first, shift), null, 6, 0)
+        val b = decoder.decode(taps(second), a.best()!!.word, 6, 0)
+        return decoder.reread(a, b, taps(second))?.let { it.first + " " + it.second }
+    }
+
+    @Test
+    fun theNextWordCorrectsTheOneBefore() {
+        loadPairs()
+        // "his much" for "how much": taps between the two.
+        val between = letters("his").zip(letters("how")) { a, b -> Tap.at(Layout.x(a) * 0.6f + Layout.x(b) * 0.4f) }
+        val first = decoder.decode(between, null, 6, 0)
+        assertNotEquals("how", first.best()!!.word)
+        val much = decoder.decode(taps("much"), first.best()!!.word, 6, 0)
+        val pair = decoder.reread(first, much, taps("much"))!!
+        assertEquals("how much", pair.first + " " + pair.second)
+        decoder.rereadGain = Double.POSITIVE_INFINITY
+        assertEquals(null, decoder.reread(first, much, taps("much")))
+    }
+
+    @Test
+    fun wordsThatGoTogetherAreNotQuestioned() {
+        loadPairs()
+        for ((a, b) in listOf("how" to "much", "going" to "home", "thank" to "you", "good" to "morning")) {
+            assertEquals(null, reread(a, b, 0f))
+        }
+    }
+
     @Test
     fun wordsFollowAnAccentedOneAsThePlainOne() {
         loadPairs()

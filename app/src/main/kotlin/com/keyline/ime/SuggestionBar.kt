@@ -30,7 +30,7 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
     private var slots = 3
 
     /** What the first item is, if not a word to type: a copy to paste, or text deleted to put back. */
-    enum class Icon { CLIPBOARD, UNDO }
+    enum class Icon { CLIPBOARD, UNDO, PENCIL }
 
     private var icon: Icon? = null
 
@@ -132,6 +132,7 @@ internal class SuggestionBar(private val view: View, private val look: Look) {
             when (icon) {
                 Icon.CLIPBOARD -> icons.clipboard(c, iconX, y, pen.dp(8), colors.bar)
                 Icon.UNDO -> icons.undo(c, iconX, y, pen.dp(7))
+                Icon.PENCIL -> icons.pencil(c, iconX, y, pen.dp(6.5f))
             }
             stroke.color = colors.text
         } else {

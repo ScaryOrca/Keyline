@@ -47,6 +47,9 @@ internal class TypedWord(
      */
     var keepTyped = false
 
+    /** It came back by backspace after space, to look at again. */
+    var reopened = false
+
     /**
      * Shift as it was before its first letter (null if not known, as for a reopened
      * word): deleting its last letter puts it back, so a capital comes back at once.

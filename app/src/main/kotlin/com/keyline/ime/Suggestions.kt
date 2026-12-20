@@ -1,5 +1,7 @@
 package com.keyline.ime
 
+import com.keyline.engine.Decoder
+
 /** One thing the suggestion bar offers, as decoded (before case is applied). */
 internal class Suggestion(
     val text: String,
@@ -28,6 +30,9 @@ internal class Suggestion(
 
         /** Text just deleted, to put back. */
         UNDO,
+
+        /** The last two words as they were likelier meant. */
+        FIX,
     }
 }
 
@@ -40,13 +45,15 @@ internal class Suggestions(
     val typed: String? = null,
     /** How many to show at once, if they are short. */
     val room: Int = 3,
+    /** What the word being typed was decoded as, if it was. */
+    val decoded: Decoder.Result? = null,
 ) {
     /** What space, enter or punctuation will type; null with no word being typed. */
     val best: String? get() = items.getOrNull(boxed)?.takeIf { it.kind == Suggestion.Kind.WORD }?.text
 
     /** With [item] right after the one boxed. */
     fun withNext(item: Suggestion) =
-        Suggestions(items.toMutableList().apply { add(boxed + 1, item) }, boxed, typed, room)
+        Suggestions(items.toMutableList().apply { add(boxed + 1, item) }, boxed, typed, room, decoded)
 }
 
 /** [text] as the bar shows it: on one line, or dots if it is a password. */

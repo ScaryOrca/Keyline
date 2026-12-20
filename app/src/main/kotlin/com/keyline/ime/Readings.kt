@@ -65,7 +65,7 @@ internal fun readings(
         words.drop(1).filter { !it.equals(raw, ignoreCase = true) && it != offered }.mapTo(this) { Suggestion(it, Kind.WORD) }
         addAll(emoji.drop(1))
     }
-    return Suggestions(items, boxed = if (raw != null) 1 else 0, typed)
+    return Suggestions(items, boxed = if (raw != null) 1 else 0, typed, decoded = result)
 }
 
 /** The spelling of [word] with the accents the user gives it, or the dictionary's capitals, if it has others. */

@@ -209,6 +209,18 @@ internal class KeyIcons(private val pen: Pen) {
         c.drawPath(path, stroke)
     }
 
+    /** A pencil, [s] its half size. */
+    fun pencil(c: Canvas, x: Float, y: Float, s: Float) {
+        path.reset()
+        path.moveTo(x - s, y + s)
+        path.lineTo(x - 0.8f * s, y + 0.2f * s)
+        path.lineTo(x + 0.4f * s, y - s)
+        path.lineTo(x + s, y - 0.4f * s)
+        path.lineTo(x - 0.2f * s, y + 0.8f * s)
+        path.close()
+        c.drawPath(path, stroke)
+    }
+
     /** A pushpin, [s] its half size: a head, a collar and the point. */
     fun pin(c: Canvas, x: Float, y: Float, s: Float) {
         path.reset()

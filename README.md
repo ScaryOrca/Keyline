@@ -30,6 +30,7 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 - Swipes for space, deleting words, enter, numbers and the full keyboard
 - A full QWERTY keyboard one swipe away, with autocorrect, symbols, accents and
   cursor control
+- Offers to fix a misread word once the next one makes it clear
 - Next-word suggestions, and learning from the words you use and how you aim
 - Text shortcuts, such as "omw" for "on my way"
 - Emoji with search and skin tones

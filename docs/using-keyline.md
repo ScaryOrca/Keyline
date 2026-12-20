@@ -94,6 +94,9 @@ than short ones. Tap what you typed to keep it: it is learned, and left alone af
 - Two spaces end a sentence. Tapping `?` or `!` then swaps out the period.
 - After a word and a space, the bar shows likely next words.
 - Backspace straight after a word brings its taps back, to choose again.
+- On the strip, the next word can show that the one before was misread. The bar then
+  offers both words as they were likelier meant, with a pencil, straight after the
+  space. Tap to swap them in, or type on. Words you picked yourself are left alone.
 - Hold a suggestion to forget it. It isn't suggested again until you write it out.
 - Words with an emoji (pizza, love, dog) offer it in the bar. Tapping it types the
   word, a space and the emoji.

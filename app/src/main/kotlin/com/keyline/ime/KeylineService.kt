@@ -78,9 +78,22 @@ class KeylineService :
         val corrected: Boolean,
         /** What was before the cursor instead, for a shortcut that isn't a word. */
         val replaced: String? = null,
+        /** What its taps were decoded as, if [word] was the best guess on the strip, not picked or looked at again. */
+        val guess: Decoder.Result? = null,
     )
 
     private var lastCommit: Commit? = null
+
+    /** The word right before the one being typed, if it was typed just now. */
+    private var wordBefore: Commit? = null
+
+    /** The last two words, and what they were likelier meant as. */
+    private class Fix(val first: Commit, val second: Commit, val meant: Decoder.WordPair) {
+        val text = first.text + second.text
+    }
+
+    /** Offered from the space after the second word until anything else is done. */
+    private var fix: Fix? = null
 
     /** A word not finished yet, as shown in the field. */
     private class Unfinished(val text: String, val typing: TypedWord)
@@ -339,6 +352,10 @@ class KeylineService :
             deleted = null
             refresh()
         }
+        if (fix != null && (newSelStart != newSelEnd || !atFix())) {
+            fix = null
+            refresh()
+        }
         if (!typing.isEmpty || newSelStart != newSelEnd || candidatesStart >= 0) return
         // Nothing being typed and the cursor moved (a deletion the app has now
         // caught up with, or a tap elsewhere): a capital if the app wants one there,
@@ -501,6 +518,7 @@ class KeylineService :
         newCopy = null // typing: the copy is no longer offered
         if (typing.taps.size >= Decoder.MAX_TAPS) return
         if (typing.isEmpty) {
+            wordBefore = lastCommit
             typing = TypedWord(previousWord(), shift).apply {
                 shiftBefore = ShiftState(this@KeylineService.shift, shiftByUser)
                 capitalizedByUser = shift == Shift.ONCE && shiftByUser && !capsModeHere()
@@ -714,6 +732,7 @@ class KeylineService :
             apostrophes += commit.typing.apostrophes
             // An autocorrection taken back: what was typed, as typed, the correction offered second.
             keepTyped = commit.corrected
+            reopened = true
         }
         refresh()
         return true
@@ -837,6 +856,7 @@ class KeylineService :
     override fun onSuggestion(slot: Int) {
         val undo = deleted?.takeIf { slot == 0 && pendingForget == null }
         val inPlace = undo != null && atDeleted()
+        val offeredFix = fix
         noteOwnEdit()
         if (undo != null) {
             if (inPlace) putBack(undo) else refresh() // the app has changed the text since
@@ -851,7 +871,7 @@ class KeylineService :
         }
         val picked = bar.items.getOrNull(slot) ?: return
         when (picked.kind) {
-            Kind.WORD -> commitWord(picked.text, addSpace = !field.exact) // no space after part of an address
+            Kind.WORD -> commitWord(picked.text, addSpace = !field.exact, picked = true) // no space after part of an address
             Kind.EMOJI -> {
                 // The word as it stands, a space, then the emoji: "pizza 🍕".
                 finishWord()
@@ -863,6 +883,7 @@ class KeylineService :
             Kind.SHORTCUT -> expand(picked)
             Kind.COPY -> onPaste(picked.full)
             Kind.UNDO -> {} // done above
+            Kind.FIX -> offeredFix?.let(::makeFix)
         }
     }
 
@@ -921,6 +942,7 @@ class KeylineService :
         val icon = when (bar.items.firstOrNull()?.kind) {
             Kind.COPY -> SuggestionBar.Icon.CLIPBOARD
             Kind.UNDO -> SuggestionBar.Icon.UNDO
+            Kind.FIX -> SuggestionBar.Icon.PENCIL
             else -> null
         }
         view.setSuggestions(shown.toTypedArray(), bar.boxed, bar.room, icon)
@@ -943,6 +965,10 @@ class KeylineService :
         // committed word) the punctuation marks.
         val next = nextWords()
         val marks = if (lastCommit != null) PUNCTUATION else emptyList()
+        fix?.let {
+            val meant = applyCase(it.meant.first, it.first.typing.shift) + " " + applyCase(it.meant.second, it.second.typing.shift)
+            return Suggestions(listOf(Suggestion(meant, Kind.FIX)) + next + marks)
+        }
         if (next.isEmpty() && marks.isEmpty()) {
             // Nothing else to offer: the latest copy (from the last hour), to paste.
             recentClip()?.let { return alone(toPaste(it, sensitive = false)) }
@@ -1041,24 +1067,50 @@ class KeylineService :
         if (!typing.isEmpty && best != null) commitWord(best, addSpace = true)
     }
 
-    private fun commitWord(word: String, addSpace: Boolean) {
+    /** [picked]: chosen in the bar, not the best guess taken. */
+    private fun commitWord(word: String, addSpace: Boolean, picked: Boolean = false) {
         val ic = currentInputConnection ?: return
+        val guessed = addSpace && !picked && !field.exact && !typing.reopened && typing.resumed == null && typing.taps.none { it.near }
+        val guess = bar.decoded?.takeIf { guessed && it.best()?.word == word }
+        // Before learning from this word as it is, which would speak for it.
+        val before = wordBefore
+        val meant = if (guess == null || before?.guess == null) null else engine.decoder?.reread(before.guess, guess, typing.taps)
         val text = applyCase(word, typing.shift) + if (addSpace) " " else ""
         ic.commitText(text, 1)
 
         val learned = field.learning && word != typing.resumed && learn(word)
         if (!typing.rebuilt && !field.incognito) tapHistory[word.lowercase()] = typing.taps.toList()
-        lastCommit = if (addSpace) {
-            Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed)
-        } else {
-            null
-        }
+        val commit = Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed, guess = guess)
+        lastCommit = commit.takeIf { addSpace }
+        fix = if (before == null || meant == null) null else Fix(before, commit, meant).takeIf(::isInPlace)
         // The space that comes with a word counts as the first of a double space.
         lastSpaceTime = if (addSpace) System.currentTimeMillis() else 0
 
         resetWord()
         refresh()
         autoCapitalize()
+    }
+
+    private fun isInPlace(fix: Fix): Boolean =
+        currentInputConnection?.getTextBeforeCursor(fix.text.length, 0)?.toString() == fix.text
+
+    /** Whether the cursor is still right after the two words [fix] is for. */
+    private fun atFix(): Boolean = fix?.let(::isInPlace) == true
+
+    /** Puts the two words in as they were meant, and learns them in place of what was typed. */
+    private fun makeFix(fix: Fix) {
+        val ic = currentInputConnection ?: return
+        if (!isInPlace(fix)) return refresh() // the app has changed the text since
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(fix.text.length, 0)
+        for (old in listOf(fix.second, fix.first)) {
+            if (old.learned) engine.decoder?.let { unlearnWords(it.languageModel, old.word, old.typing.prev) }
+        }
+        typing = fix.first.typing
+        commitWord(fix.meant.first, addSpace = true, picked = true)
+        typing = fix.second.typing.apply { prev = fix.meant.first.substringAfterLast(' ') }
+        commitWord(fix.meant.second, addSpace = true, picked = true)
+        ic.endBatchEdit()
     }
 
     /** Learns from the word being typed, accepted as [word]. Returns whether it was one to learn. */
@@ -1113,16 +1165,19 @@ class KeylineService :
 
     private fun resetWord() {
         typing = TypedWord()
+        wordBefore = null
     }
 
     /** Something else has happened since the last word or sentence end: nothing to reopen or swap. */
     private fun forgetLastEdit() {
         lastCommit = null
         periodJustAdded = false
+        fix = null
     }
 
     private fun noteOwnEdit() {
         deleted = null
+        fix = null
         typedHere = true
         lastOwnEdit = SystemClock.uptimeMillis()
     }
