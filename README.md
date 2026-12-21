@@ -88,7 +88,7 @@ how the word lists are built.
 ## Development
 
 ```sh
-./gradlew test    # unit tests
+./gradlew test    # unit tests, and the keyboard itself run in Robolectric
 ./gradlew -q simulate --args="app/src/main/assets/words.txt 0.4 3000"
 ```
 
