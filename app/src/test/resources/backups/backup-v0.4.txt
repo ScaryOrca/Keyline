@@ -1,0 +1,15 @@
+Keyline backup 1
+[settings]
+compact	true
+recent_emoji	👍 🎉
+[touch]
+even 0.25000 12 0.1
+[words]
+u	keyline	3
+x	the
+b	use	keyline	2
+[shortcuts]
+s	[end]	1 Main St\nTown\t\\\\
+[clips]
+p	5	[end]\nline\ttwo \\ end
+[end]
