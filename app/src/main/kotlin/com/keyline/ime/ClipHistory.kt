@@ -8,7 +8,8 @@ import kotlin.math.abs
 /**
  * Text copied lately, newest first, as other keyboards keep it: an item lasts an
  * hour unless pinned, and pinned ones stay until unpinned or deleted. Kept in a
- * file (in the app's no-backup folder), so a restart keeps the hour's copies.
+ * file (in the app's no-backup folder), so a restart keeps the hour's copies;
+ * what expires leaves the file as well, the next time the history is looked at.
  * Callers leave out what shouldn't be kept: copies marked sensitive, and copies
  * made in a password field or incognito.
  */
@@ -33,11 +34,14 @@ internal class ClipHistory(private val file: File) {
 
     private val items = ArrayList<Item>()
 
-    /** Newest first, less any unpinned item over an hour old. */
+    /** Newest first, less any unpinned item over an hour old, which is gone from the file too. */
     fun items(now: Long): List<Item> {
-        prune(now)
+        if (prune(now)) save()
         return items
     }
+
+    /** When the next unpinned item expires, or null if none will. */
+    fun nextExpiry(): Long? = items.filter { !it.pinned }.minOfOrNull { it.time }?.plus(LIFETIME_MS)
 
     /** The newest item, or null. */
     fun latest(now: Long): Item? = items(now).firstOrNull()
@@ -74,10 +78,8 @@ internal class ClipHistory(private val file: File) {
         items.sortByDescending { it.time }
     }
 
-    /** Drops what has expired, or is dated over an hour ahead (the clock was changed). */
-    private fun prune(now: Long) {
-        items.removeAll { !it.pinned && abs(now - it.time) > LIFETIME_MS }
-    }
+    /** Drops what has expired, or is dated over an hour ahead (the clock was changed). Returns whether any was. */
+    private fun prune(now: Long): Boolean = items.removeAll { !it.pinned && abs(now - it.time) > LIFETIME_MS }
 
     /** Writes the history out; quietly keeps the old file if it can't. */
     fun save() {
@@ -105,8 +107,8 @@ internal class ClipHistory(private val file: File) {
         /** The app's one history, shared by the keyboard and the settings screen; main thread only. */
         fun get(c: Context): ClipHistory = instance ?: load(c.noBackupFilesDir).also { instance = it }
 
-        /** The history in [dir], as saved there. */
-        fun load(dir: File): ClipHistory {
+        /** The history in [dir], as saved there, less (here and there) what has expired since. */
+        fun load(dir: File, now: Long = System.currentTimeMillis()): ClipHistory {
             val h = ClipHistory(File(dir, "clips.txt"))
             if (h.file.exists()) {
                 try {
@@ -115,6 +117,7 @@ internal class ClipHistory(private val file: File) {
                     // nothing more to read: what there is so far
                 }
             }
+            if (h.prune(now)) h.save()
             return h
         }
     }

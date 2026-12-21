@@ -5,9 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class BackupTest {
+    @get:Rule
+    val dir = TemporaryFolder()
+
     private val clip = "[end]\nline\ttwo \\ end"
     private val backup = Backup(
         settings = mapOf("compact" to "true", "recent_emoji" to "👍 🎉"),
@@ -66,7 +71,7 @@ class BackupTest {
 
     @Test
     fun restoredPinsJoinTheOnesThere() {
-        val history = ClipHistory(File("unused"))
+        val history = ClipHistory(File(dir.newFolder(), "clips.txt"))
         history.add("both", 10)
         history.add("new", 20)
         val pins = listOf("old" to 1L, "both" to 2L).map { (text, time) -> ClipHistory.Item(text, time, pinned = true) }
