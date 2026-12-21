@@ -86,7 +86,7 @@ class LoginTest {
 
     @Test
     fun entriesShowAtTheBarWhenGiven() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         assertFalse("none yet", shown())
         answer()
         assertTrue(shown())
@@ -97,7 +97,7 @@ class LoginTest {
 
     @Test
     fun entriesPastTheEdgeAreCutOrHiddenUntilScrolledTo() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
         val second = row.getChildAt(2)
         assertTrue("the second is cut", second.clipBounds.width() < second.width && second.clipBounds.left == 0)
@@ -111,7 +111,7 @@ class LoginTest {
 
     @Test
     fun typingHidesThemAndAnEmptyFieldBringsThemBack() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
         kb.keys("m")
         assertFalse(shown())
@@ -127,7 +127,7 @@ class LoginTest {
 
     @Test
     fun aFingerOnALetterNeedsTheBarButShiftDoesNot() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
         val letterY = view.barHeight * 2 + 60f
         touch(MotionEvent.ACTION_DOWN, 60f, letterY)
@@ -145,7 +145,7 @@ class LoginTest {
 
     @Test
     fun symbolsAndEmojiHideThem() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
         view.setSymbols(true)
         assertFalse(shown())
@@ -159,9 +159,9 @@ class LoginTest {
 
     @Test
     fun aNewFieldStartsWithoutAndAnEmptyAnswerHidesThem() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
-        kb.field(PASSWORD)
+        kb.open(PASSWORD)
         assertFalse(shown())
         assertTrue(logins.entries.isEmpty())
         answer(1)
@@ -176,7 +176,7 @@ class LoginTest {
 
     @Test
     fun theyMoveToAViewMadeAgain() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer(2)
         val newFrame = service.onCreateInputView() as KeyboardFrame
         val newRow = (newFrame.getChildAt(1) as ViewGroup).getChildAt(0) as ViewGroup
@@ -235,7 +235,7 @@ class LoginTest {
 
     @Test
     fun finishingTheFieldDropsThem() {
-        kb.field(EMAIL)
+        kb.open(EMAIL)
         answer()
         service.onFinishInput()
         assertFalse(shown())

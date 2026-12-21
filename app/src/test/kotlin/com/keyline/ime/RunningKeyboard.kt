@@ -91,8 +91,12 @@ internal class RunningKeyboard {
         }
     }
 
-    /** Opens a new field of [type] (and [options], as apps set them), on the full keyboard or the strip; returns it. */
-    fun field(type: Int = TEXT, full: Boolean = true, pkg: String = "x", options: Int = 0): Field {
+    /**
+     * Opens a new field of [type] (and [options], as apps set them) in the
+     * layout the keyboard picks for it: the number pad, the full keyboard or
+     * the strip. For what a kind of field does; returns the field.
+     */
+    fun open(type: Int = TEXT, pkg: String = "x", options: Int = 0): Field {
         view.shift = Shift.OFF
         val field = Field(View(app))
         val info = EditorInfo().apply {
@@ -105,9 +109,28 @@ internal class RunningKeyboard {
         service.onStartInput(info, false)
         service.onStartInputView(info, false)
         shown()
+        idle()
+        return field
+    }
+
+    /**
+     * Opens a new field as [open] does, then shows the full keyboard or the
+     * strip whatever the keyboard picked: for typing on one or the other.
+     */
+    fun field(type: Int = TEXT, full: Boolean = true, pkg: String = "x", options: Int = 0): Field {
+        val field = open(type, pkg, options)
         view.setBase(if (full) Base.FULL else Base.STRIP)
         idle()
         return field
+    }
+
+    /** The layout showing: the number pad, the full keyboard or the strip. */
+    fun layout(): Base = KeylineView::class.java.getDeclaredField("base").apply { isAccessible = true }.get(view) as Base
+
+    /** Whether the suggestion bar is there at all (the number pad has none). */
+    fun hasBar(): Boolean {
+        layOut()
+        return !(suggestionsField("area") as android.graphics.RectF).isEmpty
     }
 
     private fun set(type: Class<*>, name: String, value: Any?) =

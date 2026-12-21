@@ -230,7 +230,7 @@ class UndoTest {
 
     @Test
     fun passwordsAreOfferedAsDots() {
-        val field = kb.field(PASSWORD)
+        val field = kb.open(PASSWORD)
         kb.keys("secret")
         service.onDeleteWord()
         assertEquals("", field.toString())

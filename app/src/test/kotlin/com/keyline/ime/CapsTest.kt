@@ -82,13 +82,13 @@ class CapsTest {
 
     @Test
     fun notInAddresses() {
-        var field = kb.field(TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        var field = kb.open(TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         kb.keys("github")
         assertEquals("github", field.toString())
         service.onText(".")
         assertEquals("github.", field.toString())
 
-        field = kb.field(TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        field = kb.open(TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         kb.keys("google")
         service.onText(".")
         assertEquals("google.", field.toString())

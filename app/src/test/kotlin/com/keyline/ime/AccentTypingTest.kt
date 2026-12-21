@@ -225,7 +225,7 @@ class AccentTypingTest {
 
     @Test
     fun passwordsAreTypedAsIs() {
-        val field = kb.field(PASSWORD)
+        val field = kb.open(PASSWORD)
         typed("café")
         assertEquals("café", field.toString())
         assertTrue("not composing", composingEnd(field) < 0)

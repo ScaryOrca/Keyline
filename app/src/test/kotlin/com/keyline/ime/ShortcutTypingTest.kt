@@ -99,7 +99,7 @@ class ShortcutTypingTest {
         assertEquals("@@", field.toString())
         assertEquals(listOf("me@x.org"), kb.bar())
 
-        field = kb.field(TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        field = kb.open(TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         kb.keys("@@")
         pick("me@x.org")
         assertEquals("no space in an email field", "me@x.org", field.toString())
@@ -145,7 +145,7 @@ class ShortcutTypingTest {
 
     @Test
     fun notOfferedInPasswords() {
-        kb.field(PASSWORD)
+        kb.open(PASSWORD)
         kb.keys("omw")
         assertFalse("on my way" in kb.bar())
         kb.keys("@@")

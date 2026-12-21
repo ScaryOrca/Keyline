@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Password, PIN and incognito fields: nothing typed or copied in them is
- * remembered, and what the bar offers back is shown as dots.
+ * remembered. (A password offered back as dots is in UndoTest.)
  */
 @RunWith(RobolectricTestRunner::class)
 class PrivateFieldTest {
@@ -23,7 +23,7 @@ class PrivateFieldTest {
         kb = RunningKeyboard()
     }
 
-    private fun incognitoField() = kb.field(options = RunningKeyboard.INCOGNITO)
+    private fun incognitoField() = kb.open(options = RunningKeyboard.INCOGNITO)
 
     private fun typeDigits(digits: String) {
         for (d in digits) kb.service.onText(d.toString())
@@ -33,33 +33,32 @@ class PrivateFieldTest {
 
     @Test
     fun aCopyInAPinFieldIsNotKept() {
-        kb.field(PIN, full = false)
+        kb.open(PIN)
         kb.copy("secret-pin-copy")
         assertTrue(kb.clips().none { it.text == "secret-pin-copy" })
     }
 
     @Test
-    fun aPinDeletedIsOfferedBackAsDots() {
-        val field = kb.field(PIN, full = false)
+    fun aPinIsTypedOnTheNumberPadWithNoBar() {
+        val field = kb.open(PIN)
+        assertEquals(Base.NUMBER, kb.layout())
         typeDigits("4821")
         assertEquals("4821", field.toString())
         kb.service.onDeleteWord()
-        assertEquals("••••••", kb.bar().firstOrNull())
+        // Nowhere to offer it back: no bar to show it in.
+        assertFalse(kb.hasBar())
     }
 
     @Test
     fun aPlainNumberFieldIsNotPrivate() {
-        kb.field(InputType.TYPE_CLASS_NUMBER, full = false)
+        kb.open(InputType.TYPE_CLASS_NUMBER)
         kb.copy("plain-number-copy")
         assertTrue(kb.clips().any { it.text == "plain-number-copy" })
-        typeDigits("4821")
-        kb.service.onDeleteWord()
-        assertEquals("4821", kb.bar().firstOrNull())
     }
 
     @Test
     fun aCopyInAPasswordFieldIsNotKept() {
-        kb.field(PASSWORD)
+        kb.open(PASSWORD)
         kb.copy("copied-in-a-password-field")
         assertTrue(kb.clips().none { it.text == "copied-in-a-password-field" })
     }
@@ -71,7 +70,7 @@ class PrivateFieldTest {
         kb.keys("zorblaxian zorblaxian zorblaxian ")
         assertFalse(words.knows("zorblaxian"))
         // The same in an ordinary field is learned.
-        kb.field()
+        kb.open()
         kb.keys("zorblaxian zorblaxian zorblaxian ")
         assertTrue(words.knows("zorblaxian"))
     }
@@ -81,7 +80,7 @@ class PrivateFieldTest {
         incognitoField()
         kb.copy("incognito-copy")
         assertTrue(kb.clips().none { it.text == "incognito-copy" })
-        kb.field()
+        kb.open()
         kb.copy("ordinary-copy")
         assertTrue(kb.clips().any { it.text == "ordinary-copy" })
     }
@@ -91,7 +90,7 @@ class PrivateFieldTest {
         incognitoField()
         emojiPanel.use("🍕")
         assertEquals("", Prefs.recentEmoji(kb.app))
-        kb.field()
+        kb.open()
         emojiPanel.use("🍕")
         assertEquals("🍕", Prefs.recentEmoji(kb.app))
     }
