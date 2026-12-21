@@ -343,7 +343,7 @@ internal class KeylineView(context: Context) : View(context) {
         slide?.cancel()
         base = b
         symbols = false
-        strip.numbers = false
+        strip.showNumbers(false)
         panel = Panel.NONE
         relayout()
     }
@@ -356,7 +356,7 @@ internal class KeylineView(context: Context) : View(context) {
 
     fun setSymbols(on: Boolean) = change(symbols != on || panel != Panel.NONE) {
         symbols = on
-        strip.numbers = false
+        strip.showNumbers(false)
         symbolPage = 0
         panel = Panel.NONE
     }
@@ -366,11 +366,8 @@ internal class KeylineView(context: Context) : View(context) {
         if (on) emoji.open()
     }
 
-    /** Swaps the strip's letters for numbers, or back. */
-    private fun setNumbers(on: Boolean) {
-        strip.numbers = on
-        invalidate()
-    }
+    /** Swaps the strip's letters for numbers, or back, sliding the way the line moves: [down], or up. */
+    private fun setNumbers(on: Boolean, down: Boolean = true) = strip.showNumbers(on, down)
 
     /** Slides between the strip and the full keyboard. */
     private fun slideTo(full: Boolean) {
@@ -1099,7 +1096,7 @@ internal class KeylineView(context: Context) : View(context) {
             swipedRight(p) -> space()
             p.dy < -sizes.swipe -> {
                 click()
-                if (strip.numbers) setNumbers(false) else slideTo(full = true)
+                if (strip.numbers) setNumbers(false, down = false) else slideTo(full = true)
             }
             p.dy > sizes.swipe && !p.deletingWords -> {
                 click()
