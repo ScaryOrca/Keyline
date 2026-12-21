@@ -133,8 +133,14 @@ class DecoderTest {
 
     @Test
     fun literalIsAlwaysOffered() {
-        val result = decode(taps("the"))
-        assertTrue(result.literal in result.words.map { it.word })
+        // Taps that read as another word still offer exactly what was tapped.
+        val result = decode(taps("leyyiwfe"))
+        assertEquals("leyyiwfe", result.literal)
+        assertEquals("keyboard", result.best()?.word)
+        assertEquals(Kind.LITERAL, result.words.single { it.word == "leyyiwfe" }.kind)
+        // When what was tapped is a word, it is offered once, as that word.
+        val word = decode(taps("the"))
+        assertEquals(listOf(Kind.WORD), word.words.filter { it.word == "the" }.map { it.kind })
     }
 
     @Test
