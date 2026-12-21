@@ -308,6 +308,7 @@ internal class RunningKeyboard {
         const val TEXT = InputType.TYPE_CLASS_TEXT
         const val SENTENCES = TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         const val PASSWORD = TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        const val PIN = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         private const val ClipDescription_EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }

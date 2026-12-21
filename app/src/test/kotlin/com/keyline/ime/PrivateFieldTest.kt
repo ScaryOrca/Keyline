@@ -2,6 +2,7 @@ package com.keyline.ime
 
 import android.text.InputType
 import com.keyline.ime.RunningKeyboard.Companion.PASSWORD
+import com.keyline.ime.RunningKeyboard.Companion.PIN
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,9 +94,5 @@ class PrivateFieldTest {
         kb.open()
         emojiPanel.use("🍕")
         assertEquals("🍕", Prefs.recentEmoji(kb.app))
-    }
-
-    companion object {
-        const val PIN = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
     }
 }

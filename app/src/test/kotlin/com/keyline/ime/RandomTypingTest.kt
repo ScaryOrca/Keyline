@@ -4,7 +4,9 @@ import android.text.InputType
 import android.text.Selection
 import android.view.inputmethod.BaseInputConnection
 import com.keyline.engine.Layout
+import com.keyline.ime.RunningKeyboard.Companion.INCOGNITO
 import com.keyline.ime.RunningKeyboard.Companion.PASSWORD
+import com.keyline.ime.RunningKeyboard.Companion.PIN
 import com.keyline.ime.RunningKeyboard.Companion.SENTENCES
 import com.keyline.ime.RunningKeyboard.Companion.TEXT
 import java.util.Random
@@ -18,8 +20,9 @@ import org.robolectric.RobolectricTestRunner
  * Thousands of random actions (taps on keys and the strip, backspace, the
  * bar, shift, marks, emoji, enter, paste, copies, cursor moves, waits) in
  * fields of every kind, from a fixed seed. Nothing may crash, the field's
- * cursor and the bar must stay sound, and nothing typed in a password field
- * may be learned.
+ * cursor and the bar must stay sound, and nothing typed in a password, PIN
+ * or incognito field may be learned: no word, count, pair of words, capital
+ * or tap.
  */
 @RunWith(RobolectricTestRunner::class)
 class RandomTypingTest {
@@ -27,9 +30,16 @@ class RandomTypingTest {
         "see the dog and cat", "its github in london", "dont go to the cafe", "pokemon is john's",
         "i cant wuoldn't", "omw addr2 @@ w/o", "hello wrold keuboard", "pizza love of the", "McDonald nestle resume",
     )
-    private val fieldTypes = listOf(
-        SENTENCES, SENTENCES, SENTENCES, TEXT, PASSWORD,
-        TEXT or InputType.TYPE_TEXT_VARIATION_URI, TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+    private val pins = listOf("1234", "0 9 8", "2580 1", "55")
+
+    /** Kinds of field, as an input type and options; a private one learns nothing. */
+    private class Kind(val type: Int, val options: Int = 0, val private: Boolean = false)
+
+    private val kinds = listOf(
+        Kind(SENTENCES), Kind(SENTENCES), Kind(SENTENCES), Kind(TEXT),
+        Kind(TEXT or InputType.TYPE_TEXT_VARIATION_URI), Kind(TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
+        Kind(PASSWORD, private = true), Kind(PIN, private = true),
+        Kind(SENTENCES, INCOGNITO, private = true), Kind(TEXT or InputType.TYPE_TEXT_VARIATION_URI, INCOGNITO, private = true),
     )
     private val marks = listOf(".", ",", "?", "'", "-", "é", "@", "(", "ñ", "1")
 
@@ -37,7 +47,6 @@ class RandomTypingTest {
     fun randomTypingKeepsEverythingSound() {
         val kb = RunningKeyboard()
         val service = kb.service
-        val words = kb.engine.decoder!!.languageModel
         val lastShiftTap = KeylineView::class.java.getDeclaredField("lastShiftTap").apply { isAccessible = true }
         val shortcuts = Shortcuts.get(kb.app)
         for ((name, text) in listOf("omw" to "on my way", "@@" to "me@x.org", "addr2" to "1 Main St\nTown", "w/o" to "without")) {
@@ -50,10 +59,12 @@ class RandomTypingTest {
                 Prefs.setAutocorrect(kb.app, round % 100 == 0)
             }
             var full = random.nextBoolean()
-            val type = fieldTypes[random.nextInt(fieldTypes.size)]
-            val field = kb.field(type, full)
-            val script = sentences[random.nextInt(sentences.size)]
-            val learnedBefore = words.addedWords() to words.forgottenWords()
+            val kind = kinds[random.nextInt(kinds.size)]
+            val pin = kind.type == PIN
+            // A PIN is typed on the number pad the keyboard opens for it.
+            val field = if (pin) kb.open(kind.type) else kb.field(kind.type, full, options = kind.options)
+            val script = if (pin) pins[random.nextInt(pins.size)] else sentences[random.nextInt(sentences.size)]
+            val learnedBefore = kb.engine.learned()
             var at = 0
             for (step in 0 until 45) {
                 val r = random.nextInt(100)
@@ -100,14 +111,16 @@ class RandomTypingTest {
                         kb.synced(field)
                     }
                     r < 97 -> { what = "cursor"; service.onCursor(-1); service.onCursorDone() }
-                    r < 98 -> { what = "base"; full = !full; kb.view.setBase(if (full) Base.FULL else Base.STRIP) }
+                    r < 98 && !pin -> { what = "base"; full = !full; kb.view.setBase(if (full) Base.FULL else Base.STRIP) }
                     r < 99 -> { what = "wait"; kb.idle(900) }
                     else -> { what = "sync"; kb.synced(field) }
                 }
                 assertSound(kb, field, "round $round step $step ($what)")
             }
-            if (type == PASSWORD) {
-                assertEquals("learned in a password field, round $round", learnedBefore, words.addedWords() to words.forgottenWords())
+            if (kind.private) {
+                // Leaving the field, as the next round does, must not learn anything either.
+                kb.open()
+                assertEquals("learned in a private field, round $round", learnedBefore, kb.engine.learned())
             }
         }
     }
