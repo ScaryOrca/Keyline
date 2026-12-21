@@ -373,7 +373,6 @@ class DecoderTest {
         assertEquals("Pokémon", corrected("pokemon"))
         assertEquals("Beyoncé", corrected("beyonce"))
         assertEquals("Pokémon", best(taps("pokemon")))
-        assertEquals("muñequita", corrected("muñequita"))
         lm.learn("Zbyněk", null)
         assertEquals("zbyněk", corrected("zbynek"))
     }
@@ -385,7 +384,7 @@ class DecoderTest {
             assertEquals(typed, result.literal)
             return Decoder.autocorrection(result)?.word ?: typed
         }
-        for (word in listOf("café", "thé", "ñandu")) assertEquals(word, fixed(word))
+        for (word in listOf("café", "thé", "ñandu", "muñequita")) assertEquals(word, fixed(word))
         assertEquals("jalapeño", fixed("jalspeño"))
     }
 
