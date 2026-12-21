@@ -99,6 +99,33 @@ class EditorKeysTest {
     }
 
     @Test
+    fun aSelectionMadeBackwardsActsAsOneMadeForwards() {
+        fun selectedBackwards(): RunningKeyboard.Field {
+            val field = kb.field(TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+            field.text.append("see you soon")
+            Selection.setSelection(field.text, 7, 4) // "you", from its end
+            kb.synced(field)
+            return field
+        }
+        var field = selectedBackwards()
+        service.onBackspace()
+        assertEquals("see  soon", field.toString())
+        assertEquals(4 to 4, cursor(field))
+
+        field = selectedBackwards()
+        service.onEnter()
+        assertEquals("see \n soon", field.toString())
+
+        field = selectedBackwards()
+        service.onCursor(-1)
+        assertEquals("left: to its start", 4 to 4, cursor(field))
+
+        field = selectedBackwards()
+        service.onCursor(1)
+        assertEquals("right: to its end", 7 to 7, cursor(field))
+    }
+
+    @Test
     fun backspaceDeletesAnEmojiWhole() {
         val field = kb.field()
         kb.keys("hi ")

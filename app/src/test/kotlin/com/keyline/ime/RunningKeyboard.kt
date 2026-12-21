@@ -46,8 +46,9 @@ internal class RunningKeyboard {
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {
             if (event.action != KeyEvent.ACTION_DOWN) return true
-            val start = Selection.getSelectionStart(text)
-            val end = Selection.getSelectionEnd(text)
+            // A selection made backwards ends before it starts: in order, as a text box takes it.
+            val start = minOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
+            val end = maxOf(Selection.getSelectionStart(text), Selection.getSelectionEnd(text))
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DEL -> when {
                     start != end -> text.delete(start, end)
