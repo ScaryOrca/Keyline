@@ -44,10 +44,7 @@ class SettingsScreensTest {
     @Before
     fun start() {
         RuntimeEnvironment.setQualifiers("w392dp-h850dp-xxhdpi")
-        // The app's one engine and shortcuts belong to an earlier test's app.
-        for (type in listOf(Engine::class.java, Shortcuts::class.java)) {
-            type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
-        }
+        RunningKeyboard.forgetAppState()
         Prefs.setTheme(app, Theme.DARK)
         loadedEngine()
     }

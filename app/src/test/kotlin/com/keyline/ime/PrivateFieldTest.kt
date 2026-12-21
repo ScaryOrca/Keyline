@@ -1,9 +1,6 @@
 package com.keyline.ime
 
-import android.inputmethodservice.InputMethodService
 import android.text.InputType
-import android.view.View
-import android.view.inputmethod.EditorInfo
 import com.keyline.ime.RunningKeyboard.Companion.PASSWORD
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,23 +23,7 @@ class PrivateFieldTest {
         kb = RunningKeyboard()
     }
 
-    /** Opens a text field that asks for nothing to be remembered, as an incognito tab does. */
-    private fun incognitoField(): RunningKeyboard.Field {
-        kb.field() // the keyboard as for any field first
-        val field = RunningKeyboard.Field(View(kb.app))
-        val info = EditorInfo().apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            packageName = "x"
-        }
-        for ((name, value) in listOf("mInputConnection" to field, "mInputEditorInfo" to info)) {
-            InputMethodService::class.java.getDeclaredField(name).apply { isAccessible = true }.set(kb.service, value)
-        }
-        kb.service.onStartInput(info, false)
-        kb.service.onStartInputView(info, false)
-        kb.idle()
-        return field
-    }
+    private fun incognitoField() = kb.field(options = RunningKeyboard.INCOGNITO)
 
     private fun typeDigits(digits: String) {
         for (d in digits) kb.service.onText(d.toString())

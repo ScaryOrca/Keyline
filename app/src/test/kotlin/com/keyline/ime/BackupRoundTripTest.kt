@@ -39,8 +39,6 @@ class BackupRoundTripTest {
 
     @Before
     fun start() {
-        // The app's one list of shortcuts belongs to an earlier test's app.
-        Shortcuts::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         kb = RunningKeyboard()
         kb.forgetLearning()
         val app = kb.app

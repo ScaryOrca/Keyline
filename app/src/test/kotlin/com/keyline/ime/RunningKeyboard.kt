@@ -56,10 +56,7 @@ internal class RunningKeyboard {
 
     init {
         RuntimeEnvironment.setQualifiers("w392dp-h850dp-night-xxhdpi")
-        // The app's one engine and clipboard history belong to an earlier test's app.
-        for (type in listOf(Engine::class.java, ClipHistory::class.java)) {
-            type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
-        }
+        forgetAppState()
         service = Robolectric.buildService(KeylineService::class.java).create().get()
         frame = service.onCreateInputView() as KeyboardFrame
         view = frame.keyboard
@@ -94,12 +91,13 @@ internal class RunningKeyboard {
         }
     }
 
-    /** Opens a new field of [type], on the full keyboard or the strip; returns it. */
-    fun field(type: Int = TEXT, full: Boolean = true, pkg: String = "x"): Field {
+    /** Opens a new field of [type] (and [options], as apps set them), on the full keyboard or the strip; returns it. */
+    fun field(type: Int = TEXT, full: Boolean = true, pkg: String = "x", options: Int = 0): Field {
         view.shift = Shift.OFF
         val field = Field(View(app))
         val info = EditorInfo().apply {
             inputType = type
+            imeOptions = options
             packageName = pkg
         }
         set(InputMethodService::class.java, "mInputConnection", field)
@@ -231,6 +229,19 @@ internal class RunningKeyboard {
     }
 
     companion object {
+        /**
+         * Forgets the app's one engine, clipboard history, shortcuts and emoji
+         * tones: they belong to an earlier test's app, and its files.
+         */
+        fun forgetAppState() {
+            for (type in listOf(Engine::class.java, ClipHistory::class.java, Shortcuts::class.java, EmojiTones::class.java)) {
+                type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+            }
+        }
+
+        /** A field asking for nothing to be remembered, as an incognito tab's does. */
+        const val INCOGNITO = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+
         const val TEXT = InputType.TYPE_CLASS_TEXT
         const val SENTENCES = TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         const val PASSWORD = TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
