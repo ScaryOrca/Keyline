@@ -2,6 +2,8 @@ package com.keyline.ime
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -13,7 +15,7 @@ class ClipHistoryTest {
 
     @Test
     fun newestFirstAndOnce() {
-        val history = ClipHistory(File("unused"))
+        val history = ClipHistory(File(dir.newFolder(), "clips.txt"))
         history.add("a", 0)
         history.add("b", 1)
         history.add("a", 2)
@@ -22,11 +24,40 @@ class ClipHistoryTest {
 
     @Test
     fun unpinnedExpireAfterAnHourPinnedStay() {
-        val history = ClipHistory(File("unused"))
+        val history = ClipHistory(File(dir.newFolder(), "clips.txt"))
         history.add("keep", 0)
         history.add("go", 0)
         history.setPinned(history.items(0).single { it.text == "keep" }, true)
         assertEquals(listOf("keep"), history.items(ClipHistory.LIFETIME_MS + 1).map { it.text })
+    }
+
+    @Test
+    fun expiredCopiesLeaveTheFileWhenLookedAt() {
+        val folder = dir.newFolder()
+        val history = ClipHistory.load(folder, now = 0)
+        history.add("secret", 0)
+        history.add("pinned", 0)
+        history.setPinned(history.items(0).first(), true)
+        history.save()
+        val file = File(folder, "clips.txt")
+        assertTrue("secret" in file.readText())
+        assertEquals(ClipHistory.LIFETIME_MS, history.nextExpiry())
+        history.items(ClipHistory.LIFETIME_MS + 1)
+        assertFalse("secret" in file.readText())
+        assertTrue("pinned" in file.readText())
+        assertNull(history.nextExpiry())
+    }
+
+    @Test
+    fun expiredCopiesLeaveTheFileWhenLoaded() {
+        val folder = dir.newFolder()
+        ClipHistory.load(folder, now = 0).apply {
+            add("secret", 0)
+            save()
+        }
+        // Not looked at again until the next start, after the hour.
+        assertEquals(emptyList<String>(), ClipHistory.load(folder, now = ClipHistory.LIFETIME_MS + 1).items(ClipHistory.LIFETIME_MS + 1).map { it.text })
+        assertFalse("secret" in File(folder, "clips.txt").readText())
     }
 
     @Test

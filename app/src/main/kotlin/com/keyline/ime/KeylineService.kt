@@ -139,6 +139,13 @@ class KeylineService :
     private var clipPasted: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val clipExpiry = Runnable { if (view != null && isInputViewShown && typing.isEmpty) refresh() }
+
+    /** Takes copies out of the history, and its file, as their hour runs out. */
+    private val clipCleanup = Runnable {
+        clipHistory.items(System.currentTimeMillis())
+        view?.invalidate() // the symbols bar shows the latest copy
+        scheduleClipCleanup()
+    }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
 
     /** The keyboard in the theme now chosen, and the navigation bar with it. */
@@ -162,6 +169,7 @@ class KeylineService :
         prefs = Prefs.prefs(this)
         prefs.registerOnSharedPreferenceChangeListener(this)
         clipHistory = ClipHistory.get(this)
+        scheduleClipCleanup()
         shortcuts = Shortcuts.get(this)
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard?.addPrimaryClipChangedListener(clipListener)
@@ -325,6 +333,7 @@ class KeylineService :
         resetWord()
         deleted = null
         engine.save()
+        scheduleClipCleanup() // a pin taken off in the clipboard panel starts its hour's end
     }
 
     override fun onDestroy() {
@@ -462,6 +471,7 @@ class KeylineService :
         if (!sensitive && !field.incognito) {
             clipHistory.add(text, System.currentTimeMillis())
             clipHistory.save()
+            scheduleClipCleanup()
         }
         deleted = null // the copy is newer
         newCopy = Copy(text, sensitive, SystemClock.elapsedRealtime())
@@ -472,6 +482,13 @@ class KeylineService :
             it.invalidate() // the symbols bar shows the latest copy
             if (isInputViewShown && typing.isEmpty) refresh()
         }
+    }
+
+    /** Runs [clipCleanup] when the next copy expires, if one will. */
+    private fun scheduleClipCleanup() {
+        handler.removeCallbacks(clipCleanup)
+        val at = clipHistory.nextExpiry() ?: return
+        handler.postDelayed(clipCleanup, (at - System.currentTimeMillis()).coerceAtLeast(0) + CLEANUP_SLACK_MS)
     }
 
     /** The copy just made, if the bar should offer it: when not typing a word, for a minute. */
@@ -1264,6 +1281,9 @@ class KeylineService :
 
         /** How many recently written words keep their taps, to reopen them later. */
         const val TAP_HISTORY = 64
+
+        /** How long after a copy expires it is taken out: enough to be past the hour, whatever the rounding. */
+        const val CLEANUP_SLACK_MS = 1_000L
 
         /** How long a copy is offered in the suggestion bar. */
         const val CLIP_CHIP_MS = 60_000L
