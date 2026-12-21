@@ -142,7 +142,7 @@ class Engine private constructor(private val app: Context) {
         return map
     }
 
-    /** Call after each learned word; saves every so often. */
+    /** Call after each change to what is learned, taking a word back too; saves every so often. */
     fun noteChange() {
         if (++unsavedChanges >= 10) save()
     }
