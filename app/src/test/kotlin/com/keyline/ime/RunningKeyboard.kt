@@ -1,0 +1,239 @@
+package com.keyline.ime
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.inputmethodservice.InputMethodService
+import android.os.Looper
+import android.os.PersistableBundle
+import android.os.SystemClock
+import android.text.InputType
+import android.text.Selection
+import android.text.SpannableStringBuilder
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import com.keyline.engine.Layout
+import java.time.Duration
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * The keyboard, running for a test: the real service and view, with a text
+ * field of the test's own standing in for an app's, under Robolectric (set
+ * up in robolectric.properties).
+ *
+ * Each test starts from nothing: no saved words, settings or clipboard, and
+ * the dictionary loaded again.
+ */
+internal class RunningKeyboard {
+    /** A text field: what the keyboard writes goes into [text], with its cursor. */
+    class Field(view: View) : BaseInputConnection(view, true) {
+        val text = SpannableStringBuilder().also { Selection.setSelection(it, 0) }
+
+        override fun getEditable() = text
+
+        override fun sendKeyEvent(event: KeyEvent): Boolean {
+            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) {
+                val at = Selection.getSelectionStart(text)
+                if (at > 0) text.delete(at - 1, at)
+            }
+            return true
+        }
+
+        override fun toString() = text.toString()
+    }
+
+    val app: Context = RuntimeEnvironment.getApplication()
+    val clipboard = app.getSystemService(ClipboardManager::class.java)!!
+    val service: KeylineService
+    val frame: KeyboardFrame
+    val view: KeylineView
+    val engine: Engine
+
+    init {
+        RuntimeEnvironment.setQualifiers("w392dp-h850dp-night-xxhdpi")
+        // The app's one engine and clipboard history belong to an earlier test's app.
+        for (type in listOf(Engine::class.java, ClipHistory::class.java)) {
+            type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        }
+        service = Robolectric.buildService(KeylineService::class.java).create().get()
+        frame = service.onCreateInputView() as KeyboardFrame
+        view = frame.keyboard
+        engine = Engine.get(app)
+        waitFor { engine.decoder != null }
+        shown()
+    }
+
+    /** Lets the main thread run (and its clock go on [ms]), as a phone would meanwhile. */
+    fun idle(ms: Long = 0) {
+        val looper = shadowOf(Looper.getMainLooper())
+        if (ms > 0) looper.idleFor(Duration.ofMillis(ms)) else looper.idle()
+    }
+
+    /** Waits for work in the background (loading words) until [done]. */
+    fun waitFor(done: () -> Boolean) {
+        repeat(1200) {
+            if (done()) return
+            Thread.sleep(25)
+            idle()
+        }
+        error("Timed out")
+    }
+
+    /**
+     * Robolectric never shows the keyboard's window, and the keyboard rebuilds
+     * its bar on its own only while shown: it is, as far as the service knows.
+     */
+    private fun shown() {
+        for (name in listOf("mIsInputViewShown", "mDecorViewVisible", "mWindowVisible")) {
+            runCatching { InputMethodService::class.java.getDeclaredField(name).apply { isAccessible = true }.setBoolean(service, true) }
+        }
+    }
+
+    /** Opens a new field of [type], on the full keyboard or the strip; returns it. */
+    fun field(type: Int = TEXT, full: Boolean = true, pkg: String = "x"): Field {
+        view.shift = Shift.OFF
+        val field = Field(View(app))
+        val info = EditorInfo().apply {
+            inputType = type
+            packageName = pkg
+        }
+        set(InputMethodService::class.java, "mInputConnection", field)
+        set(InputMethodService::class.java, "mInputEditorInfo", info)
+        service.onStartInput(info, false)
+        service.onStartInputView(info, false)
+        shown()
+        view.setBase(if (full) Base.FULL else Base.STRIP)
+        idle()
+        return field
+    }
+
+    private fun set(type: Class<*>, name: String, value: Any?) =
+        type.getDeclaredField(name).apply { isAccessible = true }.set(service, value)
+
+    /** Types [text] on the full keyboard's keys: letters, space, and anything else as itself. */
+    fun keys(text: String) {
+        for (c in text) {
+            when {
+                c in 'a'..'z' || c == 'ñ' -> service.onKeyLetter(c)
+                c == ' ' -> service.onSpace()
+                else -> service.onText(c.toString())
+            }
+        }
+    }
+
+    /**
+     * Types on keys: ^ shift (^^ caps lock), < backspace, _ space, letters on the
+     * full keyboard's keys or the strip, as is showing.
+     */
+    fun type(keys: String) {
+        var i = 0
+        while (i < keys.length) {
+            when (val c = keys[i]) {
+                '^' -> {
+                    lastShiftTap.setLong(view, -100_000L) // not a double tap by accident
+                    service.onShift()
+                    if (keys.getOrNull(i + 1) == '^') {
+                        service.onShift()
+                        i++
+                    }
+                }
+                '<' -> service.onBackspace()
+                '_' -> service.onSpace()
+                else -> if (view.isFull) service.onKeyLetter(c) else service.onLetterTap(Layout.x(c - 'a'))
+            }
+            i++
+        }
+    }
+
+    private val lastShiftTap = KeylineView::class.java.getDeclaredField("lastShiftTap").apply { isAccessible = true }
+
+    /** Taps [word]'s letters on the strip, each [off] keys right of center. */
+    fun strip(word: String, off: Float = 0f) {
+        for (c in word) service.onLetterTap(Layout.x(c - 'a') + off)
+    }
+
+    /** Tells the keyboard where [field]'s cursor is now, as the app would. */
+    fun synced(field: Field) {
+        val t = field.text
+        service.onUpdateSelection(
+            -1, -1, Selection.getSelectionStart(t), Selection.getSelectionEnd(t),
+            BaseInputConnection.getComposingSpanStart(t), BaseInputConnection.getComposingSpanEnd(t),
+        )
+    }
+
+    private val suggestions get() = KeylineView::class.java.getDeclaredField("suggestions").apply { isAccessible = true }.get(view)
+
+    private fun suggestionsField(name: String) = suggestions.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(suggestions)
+
+    /** What the suggestion bar shows. */
+    fun bar(): List<String> = (suggestionsField("items") as Array<*>).map { it.toString() }
+
+    /** The bar's boxed choice (what space would take), or -1. */
+    fun boxed(): Int = suggestionsField("highlighted") as Int
+
+    /** The bar's icon (UNDO, CLIPBOARD and so on), or null. */
+    fun barIcon(): String? = suggestionsField("icon")?.toString()
+
+    /** Rebuilds the bar, as the keyboard does when shown again. */
+    fun refresh() {
+        KeylineService::class.java.getDeclaredMethod("refresh").apply { isAccessible = true }.invoke(service)
+    }
+
+    /** Copies [text] in another app; [sensitive] as a password manager marks its copies. */
+    fun copy(text: String, sensitive: Boolean = false) {
+        val clip = ClipData.newPlainText("", text)
+        if (sensitive) clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription_EXTRA_IS_SENSITIVE, true) }
+        clipboard.setPrimaryClip(clip)
+        idle()
+    }
+
+    /** Copies a picture in another app. */
+    fun copyPicture() {
+        clipboard.setPrimaryClip(ClipData.newRawUri("", android.net.Uri.parse("content://x/picture.png")))
+        idle()
+    }
+
+    /** Clears the clipboard, as a password manager does. */
+    fun clearClipboard() {
+        clipboard.clearPrimaryClip()
+        idle()
+    }
+
+    /** The clipboard history as kept, expired or not (the test's clock isn't the app's). */
+    @Suppress("UNCHECKED_CAST")
+    fun clips(): List<ClipHistory.Item> =
+        ClipHistory::class.java.getDeclaredField("items").apply { isAccessible = true }.get(ClipHistory.get(app)) as List<ClipHistory.Item>
+
+    /** A touch on the keyboard view at [x], [y]. */
+    fun touch(action: Int, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, action, x, y, 0)
+        view.dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    /** Lays the keyboard out [width] pixels wide, for touches. */
+    fun layOut(width: Int = 1176) {
+        frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        frame.layout(0, 0, frame.measuredWidth, frame.measuredHeight)
+    }
+
+    /** Starts over on learning: nothing learned, taps as if new, autocorrect on. */
+    fun forgetLearning() {
+        Prefs.setAutocorrect(app, true)
+        engine.decoder!!.languageModel.clearUserData()
+        engine.decoder!!.touchModel.reset()
+    }
+
+    companion object {
+        const val TEXT = InputType.TYPE_CLASS_TEXT
+        const val SENTENCES = TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        const val PASSWORD = TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        private const val ClipDescription_EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+    }
+}
