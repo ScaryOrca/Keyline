@@ -177,14 +177,19 @@ class DecoderTest {
 
     @Test
     fun touchModelLearnsAConsistentOffset() {
+        // Taps nearly half a key to the right: letter by letter, other keys. (The words
+        // can still come out right, so the letters are what show the offset is used.)
         val shift = 0.45f
-        assertTrue(decode(taps("hello", shift)).words.isNotEmpty())
+        val taps = taps("hello", shift)
+        assertNotEquals("hello", decode(taps).literal)
         repeat(1500) {
             val letter = it % Layout.LETTERS
             touch.observe(Layout.x(letter) + shift, letter)
         }
         assertEquals(shift, touch.mean(0) - Layout.x(0), 0.05f)
-        assertEquals("hello", best(taps("hello", shift)))
+        // Learned: the same taps are those letters.
+        assertEquals("hello", decode(taps).literal)
+        assertEquals("hello", best(taps))
     }
 
     @Test
