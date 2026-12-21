@@ -67,16 +67,16 @@ class ClipHistoryTest {
         ClipHistory.load(folder, now).apply {
             add("older", now)
             add("cleared", now)
-            hidden = "cleared"
+            assertTrue(hide("cleared"))
             save()
         }
         val file = File(folder, "clips.txt")
         assertEquals(1, file.readText().split("cleared").size - 1) // by its place, not its text again
         val loaded = ClipHistory.load(folder, now)
-        assertEquals("cleared", loaded.hidden)
+        assertEquals(listOf("cleared"), loaded.items(now).filter { it.hidden }.map { it.text })
         assertEquals(listOf("cleared", "older"), loaded.items(now).map { it.text })
         loaded.add("cleared", now)
-        assertNull(loaded.hidden) // copied again
+        assertEquals(emptyList<String>(), loaded.items(now).filter { it.hidden }.map { it.text }) // copied again
     }
 
     @Test
@@ -84,12 +84,20 @@ class ClipHistoryTest {
         val folder = dir.newFolder()
         ClipHistory.load(folder, now = 0).apply {
             add("cleared", 0)
-            hidden = "cleared"
+            hide("cleared")
             save()
             items(ClipHistory.LIFETIME_MS + 1)
         }
         assertEquals("", File(folder, "clips.txt").readText())
-        assertNull(ClipHistory.load(folder, now = ClipHistory.LIFETIME_MS + 1).hidden)
+    }
+
+    @Test
+    fun onlyKeptCopiesAreHidden() {
+        val history = ClipHistory(File(dir.newFolder(), "clips.txt"))
+        history.add("ordinary", 0)
+        history.hide("ordinary")
+        assertFalse(history.hide("a password, never kept"))
+        assertEquals(listOf(true), history.items(0).map { it.hidden }) // still hidden
     }
 
     @Test

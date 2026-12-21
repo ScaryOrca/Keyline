@@ -19,6 +19,12 @@ internal class ClipHistory(private val file: File) {
         val time: Long,
         var pinned: Boolean,
     ) {
+        /**
+         * Pasted, or taken off the clipboard: not to fill the suggestion bar
+         * again. Copying the text again makes a new item, offered again.
+         */
+        var hidden = false
+
         /** This item on one line, for a file. */
         fun toLine(): String = "${if (pinned) "p" else "u"}\t$time\t${escape(text)}"
 
@@ -35,13 +41,15 @@ internal class ClipHistory(private val file: File) {
     private val items = ArrayList<Item>()
 
     /**
-     * The copy last pasted, or taken off the clipboard: not to fill the
-     * suggestion bar again until it is copied again (anything else copied is
-     * newer, so it is offered instead). A password manager's copy, kept out of
-     * the history, doesn't bring it back. Saved with the rest,
-     * by its place rather than its text, so it's gone from the file with its item.
+     * Marks [text]'s item [Item.hidden]; returns whether there was one to mark.
+     * Text that isn't kept (a password manager's copy) has none, so nothing of
+     * it is held here.
      */
-    var hidden: String? = null
+    fun hide(text: String): Boolean {
+        val item = items.find { it.text == text } ?: return false
+        item.hidden = true
+        return true
+    }
 
     /** Newest first, less any unpinned item over an hour old, which is gone from the file too. */
     fun items(now: Long): List<Item> {
@@ -59,10 +67,9 @@ internal class ClipHistory(private val file: File) {
     fun add(copied: String?, now: Long) {
         if (copied == null || copied.all { it <= ' ' }) return
         val text = copied.take(MAX_LENGTH)
-        if (text == hidden) hidden = null // copied again: offered again
         val pinned = items.any { it.text == text && it.pinned }
         items.removeAll { it.text == text }
-        items.add(0, Item(text, now, pinned))
+        items.add(0, Item(text, now, pinned)) // not hidden: copied again, it is offered again
         prune(now)
         var unpinned = 0
         items.removeAll { !it.pinned && ++unpinned > MAX_ITEMS }
@@ -98,7 +105,8 @@ internal class ClipHistory(private val file: File) {
             tmp.bufferedWriter().use { w ->
                 for (it in items) w.write(it.toLine() + "\n")
                 // Two fields: a line older versions pass over as damaged.
-                items.indexOfFirst { it.text == hidden }.takeIf { it >= 0 }?.let { w.write("$HIDDEN\t$it\n") }
+                // Hidden ones by their places, not their text: gone from the file with their items.
+                items.forEachIndexed { i, it -> if (it.hidden) w.write("$HIDDEN\t$i\n") }
             }
         } catch (_: IOException) {
             tmp.delete()
@@ -110,7 +118,7 @@ internal class ClipHistory(private val file: File) {
     companion object {
         const val LIFETIME_MS = 60 * 60 * 1000L
 
-        /** Marks, in the file, the line of the [hidden] copy. */
+        /** Marks, in the file, the line of an [Item.hidden] copy. */
         private const val HIDDEN = "h"
 
         /** Unpinned items kept at most, and the longest text kept. */
@@ -129,7 +137,7 @@ internal class ClipHistory(private val file: File) {
                 try {
                     h.file.forEachLine { line ->
                         if (line.startsWith("$HIDDEN\t")) {
-                            line.substringAfter('\t').toIntOrNull()?.let { h.items.getOrNull(it) }?.let { h.hidden = it.text }
+                            line.substringAfter('\t').toIntOrNull()?.let { h.items.getOrNull(it) }?.hidden = true
                         } else {
                             Item.fromLine(line)?.let { h.items += it }
                         }

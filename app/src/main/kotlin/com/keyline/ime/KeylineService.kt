@@ -472,12 +472,15 @@ class KeylineService :
         // Cleared, or pictures and the like: nothing to offer, and the last copy no longer.
         if (text.isNullOrBlank()) {
             // What was copied is no longer on the clipboard: not brought back from the history either
-            // (unless the clipboard just couldn't be read).
-            if (!unreadable) clipHistory.latest(System.currentTimeMillis())?.let { hideClip(it.text) }
+            // (unless the clipboard just couldn't be read). If the last copy wasn't kept (a password
+            // manager's), the history's newest was never on the clipboard just now: it stays.
+            if (!unreadable && lastCopyKept) clipHistory.latest(System.currentTimeMillis())?.let { hideClip(it.text) }
+            if (!unreadable) lastCopyKept = false
             return dropCopy()
         }
         val sensitive = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
-        if (!sensitive && !field.incognito) {
+        lastCopyKept = !sensitive && !field.incognito
+        if (lastCopyKept) {
             clipHistory.add(text, System.currentTimeMillis())
             clipHistory.save()
             scheduleClipCleanup()
@@ -492,11 +495,12 @@ class KeylineService :
         }
     }
 
-    /** Keeps [text] from filling the suggestion bar, even after a restart; null for none. */
-    private fun hideClip(text: String?) {
-        if (clipHistory.hidden == text) return
-        clipHistory.hidden = text
-        clipHistory.save()
+    /** Whether the last copy went into the history: then it is the history's newest. */
+    private var lastCopyKept = true
+
+    /** Keeps [text] from filling the suggestion bar, even after a restart, if it is in the history. */
+    private fun hideClip(text: String) {
+        if (clipHistory.hide(text)) clipHistory.save()
     }
 
     /** Stops offering the copy just made, and lets go of it. */
@@ -531,7 +535,7 @@ class KeylineService :
     private fun recentClip(): String? {
         val now = System.currentTimeMillis()
         return clipHistory.latest(now)
-            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && it.text != clipHistory.hidden } // a pin can be older
+            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && !it.hidden } // a pin can be older
             ?.text
     }
 
