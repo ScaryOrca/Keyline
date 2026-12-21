@@ -126,7 +126,7 @@ class SpanishTypingTest {
         val field = kb.field(TEXT, full = false)
         say("con_el")
         service.onEnter()
-        assertEquals("con él", field.toString())
+        assertEquals("con él\n", field.toString())
     }
 
     @Test

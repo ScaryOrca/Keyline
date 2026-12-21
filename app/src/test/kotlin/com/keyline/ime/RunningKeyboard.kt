@@ -30,19 +30,58 @@ import org.robolectric.Shadows.shadowOf
  * the dictionary loaded again.
  */
 internal class RunningKeyboard {
-    /** A text field: what the keyboard writes goes into [text], with its cursor. */
+    /**
+     * A text field: what the keyboard writes goes into [text], with its cursor.
+     * Keys sent to it act as in an app's text box (backspace, enter, the cursor
+     * keys); any other key fails the test. Enter's actions (send, search and so
+     * on) are kept in [actions], in order.
+     */
     class Field(view: View) : BaseInputConnection(view, true) {
         val text = SpannableStringBuilder().also { Selection.setSelection(it, 0) }
+
+        /** The editor actions asked for, such as [EditorInfo.IME_ACTION_SEND]. */
+        val actions = mutableListOf<Int>()
 
         override fun getEditable() = text
 
         override fun sendKeyEvent(event: KeyEvent): Boolean {
-            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_DEL) {
-                val at = Selection.getSelectionStart(text)
-                if (at > 0) text.delete(at - 1, at)
+            if (event.action != KeyEvent.ACTION_DOWN) return true
+            val start = Selection.getSelectionStart(text)
+            val end = Selection.getSelectionEnd(text)
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DEL -> when {
+                    start != end -> text.delete(start, end)
+                    // A whole character, as a text box does: an emoji is two (or more) chars.
+                    start > 0 -> text.delete(previous(start), start)
+                }
+                KeyEvent.KEYCODE_ENTER -> {
+                    text.replace(start, end, "\n")
+                    Selection.setSelection(text, start + 1)
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT ->
+                    Selection.setSelection(text, if (start != end) start else if (start > 0) previous(start) else 0)
+                KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    Selection.setSelection(text, if (start != end) end else if (end < text.length) next(end) else end)
+                else -> throw AssertionError("A key a text box wouldn't expect: ${KeyEvent.keyCodeToString(event.keyCode)}")
             }
             return true
         }
+
+        override fun performEditorAction(action: Int): Boolean {
+            actions += action
+            return true
+        }
+
+        /** Where each character starts, and the end. */
+        private fun boundaries(): List<Int> {
+            val characters = android.icu.text.BreakIterator.getCharacterInstance()
+            characters.setText(text.toString())
+            return generateSequence(characters.first()) { characters.next().takeIf { it != android.icu.text.BreakIterator.DONE } }.toList()
+        }
+
+        private fun previous(at: Int) = boundaries().last { it < at }
+
+        private fun next(at: Int) = boundaries().first { it > at }
 
         override fun toString() = text.toString()
     }
