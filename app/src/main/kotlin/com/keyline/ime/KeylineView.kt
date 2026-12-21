@@ -165,6 +165,10 @@ internal class KeylineView(context: Context) : View(context) {
     var numberRow = false
         set(on) = change(field != on) { field = on }
 
+    /** The full keyboard's letters, row by row, as the language has them. */
+    var letterRows = KeySets.LETTER_ROWS
+        set(rows) = change(field != rows) { field = rows }
+
     /** The full keyboard without its comma key, which the suggestion bar offers. */
     var hideComma = false
         set(on) = change(field != on) { field = on }
@@ -509,7 +513,7 @@ internal class KeylineView(context: Context) : View(context) {
      */
     private val panelExtra = sizes.bar
 
-    private fun fullRows() = if (numberRow) KeySets.FULL_ROWS else KeySets.LETTER_ROWS
+    private fun fullRows() = if (numberRow) listOf(KeySets.NUMBER_ROW) + letterRows else letterRows
 
     /** The keyboard's height, navigation area included, without the see-through band above it. */
     private fun keyboardHeight(): Float = (height - sizes.band).toFloat()

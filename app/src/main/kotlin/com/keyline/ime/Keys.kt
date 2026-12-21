@@ -59,7 +59,7 @@ internal class Key(
     /** The digit a top-row letter offers when held, or null. */
     val digit: String?,
 ) {
-    val isLetter = action == null && text?.length == 1 && text[0] in 'a'..'z'
+    val isLetter = action == null && text?.length == 1 && (text[0] in 'a'..'z' || text[0] == 'ñ')
 
     /** Its text as it looks with letters in capitals, or not. */
     fun shown(upper: Boolean): String = if (isLetter && upper) text.orEmpty().uppercase() else text.orEmpty()
@@ -121,7 +121,6 @@ internal object KeySets {
     const val NUMBER_ROW = "1234567890"
     const val TOP_ROW = "qwertyuiop"
     val LETTER_ROWS = listOf(TOP_ROW, "asdfghjkl", "zxcvbnm")
-    val FULL_ROWS = listOf(NUMBER_ROW) + LETTER_ROWS
 
     /**
      * Symbols, on two pages as Gboard has them. Each page's last row sits between

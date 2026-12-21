@@ -18,6 +18,8 @@ internal fun readings(
     word: TypedWord,
     decoder: Decoder,
     autocorrect: Boolean,
+    /** Words that ask, if it comes right after "¿": one of these first, if the taps fit it. */
+    asking: Set<String>,
     emojiFor: (String) -> List<String>,
 ): Suggestions {
     val capitals = word.capitals
@@ -41,6 +43,12 @@ internal fun readings(
     // typed; the bar still offers completions and fixes.
     val first = word.resumed ?: fix ?: literal.takeIf { it.isNotEmpty() && exact }
     var words = suggestionsFor(result, first)
+    // After "¿", the word that asks: "qué", not "que".
+    if (asking.isNotEmpty() && word.resumed == null) {
+        decoder.languageModel.otherAccents(words[0]).firstOrNull { it in asking }?.let { question ->
+            words = (listOf(question) + words).distinctBy { it.lowercase() }
+        }
+    }
     // "café" right after "cafe", and the other way round; also if "cafe" is only the letters tapped.
     val accents = listOf(words[0], result.literal).flatMap(decoder.languageModel::otherAccents).take(MAX_OTHER_ACCENTS)
     if (accents.isNotEmpty()) words = (words.take(1) + accents + words.drop(1)).distinctBy { it.lowercase() }

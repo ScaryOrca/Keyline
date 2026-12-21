@@ -69,6 +69,12 @@ class LanguageModel {
     /** Corpus word pairs, by first word. */
     private val basePairs = HashMap<Int, Followers>()
 
+    /**
+     * For words with other accents: how often each comes right before punctuation,
+     * of all the times it is written, so "con él." is told from "con el coche".
+     */
+    private val endShare = HashMap<Int, Double>()
+
     /** The words that most often follow a word in the corpus, their counts, and the word's total. */
     private class Followers(val next: IntArray, val count: IntArray, val total: Int)
 
@@ -209,6 +215,50 @@ class LanguageModel {
     }
 
     operator fun contains(w: String): Boolean = w in index
+
+    /**
+     * Loads "word TAB ends TAB total" lines (from tools/build_spanish.py): of the
+     * times a word is written, how many are right before punctuation. Call after
+     * [loadBase]. Only with these does [withAccentsFor] change anything.
+     */
+    fun loadEnds(input: Reader) {
+        BufferedReader(input).forEachLine { line ->
+            val p = line.split('\t')
+            if (p.size != 3) return@forEachLine
+            val i = find(p[0])
+            val ends = p[1].toDoubleOrNull() ?: return@forEachLine
+            val total = p[2].toDoubleOrNull() ?: return@forEachLine
+            if (i >= 0 && total > 0) endShare[i] = (ends + 0.5) / (total + 1)
+        }
+    }
+
+    /**
+     * Of [word] and its spellings with other accents, the one likeliest to have
+     * been meant, now that what follows it is known: the word [next], or (if
+     * null) punctuation. Words in [favored] are much likelier ("qué" before "?").
+     * [word] itself, as the dictionary spells it, if none is likelier, or there are
+     * no ends loaded.
+     */
+    fun withAccentsFor(word: String, prev: String?, next: String?, favored: Set<String> = emptySet()): String {
+        val own = find(word)
+        if (endShare.isEmpty() || own < 0) return word
+        val others = otherAccents(word)
+        if (others.isEmpty()) return word
+        val before = context(prev)
+        val after = next?.let(::find) ?: -1
+        fun logP(i: Int, given: Context) = given.seen[i] ?: (logP0[i] + given.rest)
+        fun score(i: Int): Double {
+            val end = endShare[i] ?: DEFAULT_END_SHARE
+            val follows = when {
+                next == null -> ln(end)
+                after < 0 -> ln(1 - end) // a word it doesn't know: the same for each
+                else -> ln(1 - end) + logP(after, context(words[i]))
+            }
+            return logP(i, before) + follows + if (words[i] in favored) FAVORED else 0.0
+        }
+        val best = (listOf(own) + others.map { find(it) }).maxBy(::score)
+        return words[best]
+    }
 
     /** The other words with the same letters as [word], but for their accents: "café" for "cafe", and back. */
     fun otherAccents(word: String): List<String> {
@@ -457,6 +507,12 @@ class LanguageModel {
         /** Smoothing of the corpus word pairs toward P0; tuned on held-out sentences. */
         private const val DEFAULT_BASE_BIGRAM_MU = 100.0
         private const val MIN_P = 1e-12
+
+        /** How often a word with no count of its own comes right before punctuation. */
+        private const val DEFAULT_END_SHARE = 0.1
+
+        /** How much likelier a favored word is, in [withAccentsFor]: about 20 times. */
+        private const val FAVORED = 3.0
 
         /** Stop learning new bigram contexts beyond this, to bound memory and storage. */
         private const val MAX_BIGRAM_CONTEXTS = 20000

@@ -12,7 +12,10 @@ class BackupTest {
     private val backup = Backup(
         settings = mapOf("compact" to "true", "recent_emoji" to "👍 🎉"),
         touch = "even 0.25000 12 0.1",
-        words = "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2\n",
+        words = mapOf(
+            Language.ENGLISH to "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2\n",
+            Language.SPANISH to "u\tñandú\t2\n",
+        ),
         shortcuts = listOf(Shortcuts.Item("[end]", "1 Main St\nTown\t\\")),
         clips = listOf(ClipHistory.Item(clip, 5, pinned = true)),
     )
@@ -22,7 +25,7 @@ class BackupTest {
         val back = Backup.read(backup.write())!!
         assertEquals(backup.settings, back.settings)
         assertEquals(backup.touch, back.touch)
-        assertEquals(backup.words.trim(), back.words)
+        assertEquals(backup.words.mapValues { it.value.trim() }, back.words)
         assertEquals(listOf("[end]" to "1 Main St\nTown\t\\"), back.shortcuts.map { it.name to it.text })
         assertEquals(listOf(clip), back.clips.map { it.text })
         assertTrue(back.clips.single().pinned)
@@ -43,7 +46,14 @@ class BackupTest {
 
     @Test
     fun emptyIsStillABackup() {
-        assertNotNull(Backup.read(Backup(emptyMap(), "", "", emptyList(), emptyList()).write()))
+        assertNotNull(Backup.read(Backup(emptyMap(), "", emptyMap(), emptyList(), emptyList()).write()))
+    }
+
+    /** As Keyline wrote them before Spanish: English words only, in "[words]". */
+    @Test
+    fun readsOnesWithOneLanguage() {
+        val old = backup.write().lines().filterNot { it == "[words es]" || "ñandú" in it }.joinToString("\n")
+        assertEquals(mapOf(Language.ENGLISH to "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2"), Backup.read(old)!!.words)
     }
 
     @Test

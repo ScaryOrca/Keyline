@@ -37,9 +37,8 @@ The idea comes from Minuum, a one-line keyboard from the 2010s.
 - Logins from your password manager in the suggestion bar, on Android 11 or newer
 - No internet permission: what it learns stays on the phone unless you export it,
   and nothing is learned in password fields or incognito tabs
+- English and Spanish, each with its own learned words
 - Export and import, to move to another phone
-
-Suggestions are in English only for now.
 
 [Using Keyline](docs/using-keyline.md) covers every gesture and setting.
 
@@ -78,8 +77,8 @@ rule gives
 P(w | taps, previous word) ∝ P(w | previous word) · Π P(x_i | w_i)
 ```
 
-The first part comes from a 45,000-word dictionary, common word pairs and your own
-typing. The second is a bell curve around each letter, which adjusts to where your
+The first part comes from a dictionary of about 45,000 words, common word pairs and
+your own typing. The second is a bell curve around each letter, which adjusts to where your
 taps tend to land. Every word of a suitable length is scored, allowing for one
 missed or extra letter, or a missed space.
 
@@ -114,6 +113,8 @@ keep their own licenses:
 | Word list (`words.txt`) | [FrequencyWords](https://github.com/hermitdave/FrequencyWords), from OpenSubtitles 2018; changed as described in [How Keyline works](docs/how-it-works.md#dictionary) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | How common names are (in `words.txt`) | [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer; the names themselves are from [Wikidata](https://www.wikidata.org) (CC0) and added by hand | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Word pairs (`bigrams.txt`) and capitals | [Tatoeba](https://tatoeba.org) | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
+| Spanish word list (`es/words.txt`) | [FrequencyWords](https://github.com/hermitdave/FrequencyWords), from OpenSubtitles 2018; changed as described in [How Keyline works](docs/how-it-works.md#spanish) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Spanish word pairs, capitals and sentence ends (`es/bigrams.txt`, `es/ends.txt`) | [Tatoeba](https://tatoeba.org) | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 | Emoji lists, names and keywords (`emoji*.txt`) | [Unicode](https://unicode.org/Public/emoji/latest/) and [CLDR](https://github.com/unicode-org/cldr-json) | [Unicode License v3](https://www.unicode.org/license.txt) |
 | AndroidX Autofill | [Android Open Source Project](https://developer.android.com/jetpack/androidx/releases/autofill) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Host Grotesk | [The Host Grotesk Project Authors](https://github.com/Element-Type/HostGrotesk) | [SIL OFL 1.1](app/src/main/assets/fonts/HostGrotesk-OFL.txt) |

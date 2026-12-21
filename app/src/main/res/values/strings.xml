@@ -122,8 +122,12 @@
     <string name="keyboard_swipes">Swipes</string>
     <string name="keyboard_number_row">number row</string>
     <string name="keyboard_no_number_row">no number row</string>
-    <string name="typing_autocorrect_on">Autocorrect on</string>
-    <string name="typing_autocorrect_off">Autocorrect off</string>
+    <string name="typing_autocorrect_on">autocorrect on</string>
+    <string name="typing_autocorrect_off">autocorrect off</string>
+    <string name="setup_language">Language</string>
+    <!-- Each in its own language, as phones list them. -->
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_spanish" translatable="false">Español</string>
     <string name="typing_no_shortcuts">no shortcuts</string>
     <plurals name="typing_shortcuts">
         <item quantity="one">%1$d shortcut</item>

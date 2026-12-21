@@ -16,6 +16,7 @@ internal object Prefs {
     const val THEME = "theme"
     const val ACCENT = "accent"
     const val HEIGHT = "height"
+    const val LANGUAGE = "language"
     private const val VIBRATION = "vibration"
     private const val SKIN_TONE = "skin_tone"
     const val RECENT_EMOJI = "recent_emoji"
@@ -24,7 +25,7 @@ internal object Prefs {
     private val SWITCHES = listOf(COMPACT, ENTER_GESTURE, SWIPE_GUIDE, NUMBER_ROW, AUTOCORRECT, HIDE_COMMA, CLEAN_LINKS)
 
     /** The ones that are one of several. */
-    private val CHOICES = listOf(THEME, ACCENT, HEIGHT, VIBRATION)
+    private val CHOICES = listOf(THEME, ACCENT, HEIGHT, VIBRATION, LANGUAGE)
 
     fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -77,6 +78,10 @@ internal object Prefs {
     fun height(c: Context): KeyHeight = choice(c, HEIGHT, KeyHeight.NORMAL)
 
     fun setHeight(c: Context, height: KeyHeight) = choose(c, HEIGHT, height)
+
+    fun language(c: Context): Language = choice(c, LANGUAGE, Language.ENGLISH)
+
+    fun setLanguage(c: Context, language: Language) = choose(c, LANGUAGE, language)
 
     fun vibration(c: Context): Vibration = choice(c, VIBRATION, Vibration.PHONE)
 

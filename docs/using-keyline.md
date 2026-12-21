@@ -170,9 +170,25 @@ so there the password manager shows its own popup, if it has one.
 - Vibration, under Keyboard, can be off, the phone's default, or always light or
   strong.
 
+## Languages
+
+Keyline types in English or Spanish, chosen under Typing. Each has its own
+dictionary and its own learned words; how you tap is shared. In Spanish:
+
+- Accented letters and ñ are on their plain keys on the strip: tap n for ñ. The full
+  keyboard has an ñ key.
+- At the start of a sentence, the bar offers ¿ and ¡. In symbols, they are also a
+  hold on ? and !.
+- Words that differ only by an accent are put right by what follows. "con el" becomes
+  "con él" when you type a period, and "que" becomes "qué" before a `?`, or right
+  after `¿`. A word you picked from the bar, or typed with its accent, stays.
+- A capital follows `¿` and `¡` at the start of a sentence.
+- Emoji aren't suggested for words, as their keywords are in English. Emoji search
+  is in English too.
+
 ## Moving to another phone
 
-Export, under Backup, saves your learned words, shortcuts, how you tap, settings and
+Export, under Backup, saves your learned words in each language, shortcuts, how you tap, settings and
 recent emoji to a text file, and pinned clips if you tick the box. Import, on the other
 phone or after reinstalling, replaces what is there with the file's contents;
 shortcuts and pinned clips are added to the ones already there, and a shortcut

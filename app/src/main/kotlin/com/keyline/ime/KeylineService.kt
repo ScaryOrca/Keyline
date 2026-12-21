@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -82,9 +83,17 @@ class KeylineService :
         val corrected: Boolean,
         /** What was before the cursor instead, for a shortcut that isn't a word. */
         val replaced: String? = null,
+        /**
+         * Its accents may be put right by what comes next: it was what space took, not
+         * picked from the bar, and typed without accents.
+         */
+        val fixable: Boolean = false,
     )
 
     private var lastCommit: Commit? = null
+
+    /** The word before the one being typed, if its accents may still be put right when this one is done. */
+    private var accentsOpen: Commit? = null
 
     /** A word not finished yet, as shown in the field. */
     private class Unfinished(val text: String, val typing: TypedWord)
@@ -179,6 +188,11 @@ class KeylineService :
                 handler.post(recolorView)
             }
             Prefs.HEIGHT -> remakeView()
+            Prefs.LANGUAGE -> {
+                view.letterRows = Prefs.language(this).letterRows
+                // After the engine has heard of it too, and loaded the language's words.
+                handler.post { engine.whenReady { if (isInputViewShown) refresh() } }
+            }
         }
     }
 
@@ -192,6 +206,7 @@ class KeylineService :
         v.numberRow = Prefs.numberRow(this)
         v.hideComma = Prefs.hideComma(this)
         v.cleanLinks = Prefs.cleanLinks(this)
+        v.letterRows = Prefs.language(this).letterRows
         v.clipHistory = clipHistory
         styleNavigationBar(v)
         return KeyboardFrame(v).also {
@@ -512,7 +527,9 @@ class KeylineService :
             typing = TypedWord(previousWord(), shift).apply {
                 shiftBefore = ShiftState(this@KeylineService.shift, shiftByUser)
                 capitalizedByUser = shift == Shift.ONCE && shiftByUser && !capsModeHere()
+                asking = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString() == "¿"
             }
+            accentsOpen = lastCommit?.takeIf { it.fixable }
         }
         typing.capitals += shift != Shift.OFF && (typing.isEmpty || tap.near)
         typing.taps += tap
@@ -532,7 +549,9 @@ class KeylineService :
      */
     override fun onKeyLetter(letter: Char) {
         noteOwnEdit()
-        typeOnKeys(Decoder.Tap.key(letter - 'a'), letter)
+        // A letter of the language's own, as ñ, is typed as if picked by holding its plain key.
+        val tap = if (letter in 'a'..'z') Decoder.Tap.key(letter - 'a') else Decoder.Tap.key(letter) ?: return
+        typeOnKeys(tap, letter)
     }
 
     private fun typeOnKeys(tap: Decoder.Tap, letter: Char) {
@@ -597,6 +616,7 @@ class KeylineService :
         if (periodJustAdded) {
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
+            fixAccents(lastCommit, ". ", next = null, mark = ".")
             lastSpaceTime = 0
         } else {
             ic.commitText(" ", 1)
@@ -635,6 +655,7 @@ class KeylineService :
         if (endsWord && lastCommit != null && ic.getTextBeforeCursor(1, 0)?.toString() == " ") {
             ic.deleteSurroundingText(1, 0)
             ic.commitText("$text ", 1)
+            fixAccents(lastCommit, "$text ", next = null, mark = text)
             forgetLastEdit()
             autoCapitalize()
             refresh()
@@ -659,7 +680,8 @@ class KeylineService :
         if (!typing.isEmpty) {
             val best = bar.best
             if (best != null) {
-                commitWord(best, addSpace = false)
+                // Enter ends what was written, as a period would.
+                commitWord(endingWith(best), addSpace = false)
             } else {
                 ic.finishComposingText()
                 resetWord()
@@ -853,7 +875,14 @@ class KeylineService :
     private fun capsModeHere(): Boolean {
         val ic = currentInputConnection ?: return false
         val type = currentInputEditorInfo?.inputType ?: return false
-        return type != InputType.TYPE_NULL && ic.getCursorCapsMode(type) != 0
+        if (type == InputType.TYPE_NULL) return false
+        // "¿" and "¡" open a sentence, but apps don't know them: a capital after them if before them.
+        val before = ic.getTextBeforeCursor(CONTEXT_LENGTH, 0)
+        if (!before.isNullOrEmpty() && before.last() in OPENING_MARKS) {
+            val start = before.trimEnd { it in OPENING_MARKS }
+            return TextUtils.getCapsMode(start, start.length, type) != 0
+        }
+        return ic.getCursorCapsMode(type) != 0
     }
 
     private fun setShift(state: Shift) {
@@ -880,7 +909,7 @@ class KeylineService :
         }
         val picked = bar.items.getOrNull(slot) ?: return
         when (picked.kind) {
-            Kind.WORD -> commitWord(picked.text, addSpace = !field.exact) // no space after part of an address
+            Kind.WORD -> commitWord(picked.text, addSpace = !field.exact, picked = true) // no space after part of an address
             Kind.EMOJI -> {
                 // The word as it stands, a space, then the emoji: "pizza 🍕".
                 finishWord()
@@ -973,6 +1002,11 @@ class KeylineService :
         val next = nextWords()
         val marks = if (lastCommit != null) PUNCTUATION else emptyList()
         if (next.isEmpty() && marks.isEmpty()) {
+            // At a sentence start in Spanish: "¿" and "¡", which are far off on the keys.
+            if (atSentenceStart()) {
+                val opening = engine.language.openingMarks.map { Suggestion(it, Kind.MARK) }
+                if (opening.isNotEmpty()) return Suggestions(opening, room = PUNCTUATION.size)
+            }
             // Nothing else to offer: the latest copy (from the last hour), to paste.
             recentClip()?.let { return alone(toPaste(it, sensitive = false)) }
         }
@@ -980,6 +1014,13 @@ class KeylineService :
     }
 
     private fun alone(item: Suggestion) = Suggestions(listOf(item), room = 1)
+
+    /** Whether a sentence starts at the cursor, and not after a mark that opens one. */
+    private fun atSentenceStart(): Boolean {
+        if (field.exact || field.isPassword || !capsModeHere()) return false
+        val before = currentInputConnection?.getTextBeforeCursor(1, 0)
+        return before.isNullOrEmpty() || before[0] !in OPENING_MARKS
+    }
 
     private fun toPaste(copy: String, sensitive: Boolean) = Suggestion(preview(asPasted(copy), sensitive), Kind.COPY, full = copy)
 
@@ -994,7 +1035,8 @@ class KeylineService :
             val letters = typing.taps.map { 'a' + if (it.isExact) it.exact else Layout.nearest(it.x) }
             return Suggestions(listOf(Suggestion(letters.joinToString(""), Kind.WORD)), boxed = 0)
         }
-        return readings(typing, decoder, autocorrect && shortcutTyped() == null) { if (field.exact) emptyList() else emojiFor(it) }
+        val asking = if (typing.asking) engine.language.questionWords else emptySet()
+        return readings(typing, decoder, autocorrect && shortcutTyped() == null, asking) { if (field.exact) emptyList() else emojiFor(it) }
     }
 
     /** The shortcut the word being typed spells, to offer. */
@@ -1070,15 +1112,19 @@ class KeylineService :
         if (!typing.isEmpty && best != null) commitWord(best, addSpace = true)
     }
 
-    private fun commitWord(word: String, addSpace: Boolean) {
+    private fun commitWord(word: String, addSpace: Boolean, picked: Boolean = false) {
         val ic = currentInputConnection ?: return
         val text = applyCase(word, typing.shift) + if (addSpace) " " else ""
         ic.commitText(text, 1)
+        // Now that this word is known, the one before may want other accents.
+        if (typing.resumed == null) fixAccents(accentsOpen, " $text", next = word)?.let { typing.prev = it }
+        accentsOpen = null
 
         val learned = field.learning && word != typing.resumed && learn(word)
         if (!typing.rebuilt && !field.incognito) tapHistory[word.lowercase()] = typing.taps.toList()
+        val fixable = !picked && typing.resumed == null && ' ' !in word && typing.taps.none { it.accent != null }
         lastCommit = if (addSpace) {
-            Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed)
+            Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed, fixable = fixable)
         } else {
             null
         }
@@ -1088,6 +1134,39 @@ class KeylineService :
         resetWord()
         refresh()
         autoCapitalize()
+    }
+
+    /**
+     * Puts right the accents of [commit]'s word, now that what follows it is known:
+     * the word [next], or (if null) the punctuation [mark]. "el" before "." is
+     * "él". [after] is what has been written since the word, to check it is all
+     * still there as written. Returns the word as it now is, or null if unchanged.
+     */
+    private fun fixAccents(commit: Commit?, after: String, next: String?, mark: String? = null): String? {
+        if (commit == null || !commit.fixable) return null
+        val ic = currentInputConnection ?: return null
+        val words = engine.decoder?.languageModel ?: return null
+        val asks = if (mark == "?") engine.language.questionWords else emptySet()
+        val better = words.withAccentsFor(commit.word, commit.typing.prev, next, asks)
+        if (better == commit.word) return null
+        val written = applyCase(commit.word, commit.typing.shift) + after
+        if (ic.getTextBeforeCursor(written.length, 0)?.toString() != written) return null
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(written.length, 0)
+        ic.commitText(applyCase(better, commit.typing.shift) + after, 1)
+        ic.endBatchEdit()
+        if (commit.learned) {
+            unlearnWords(words, commit.word, commit.typing.prev)
+            learnWords(words, better, commit.typing.prev)
+        }
+        return better
+    }
+
+    /** [word], as typed with nothing after it: with the accents a word at the end of a sentence has. */
+    private fun endingWith(word: String): String {
+        val words = engine.decoder?.languageModel ?: return word
+        if (typing.resumed != null || ' ' in word || typing.taps.any { it.accent != null }) return word
+        return words.withAccentsFor(word, typing.prev, next = null)
     }
 
     /** Learns from the word being typed, accepted as [word]. Returns whether it was one to learn. */
@@ -1162,6 +1241,9 @@ class KeylineService :
 
     private companion object {
         const val SENTENCE_PUNCTUATION = ".,!?:;"
+
+        /** What opens a question or exclamation, in Spanish. */
+        const val OPENING_MARKS = "¿¡"
 
         /** Offered in the suggestion bar right after a word or a sentence end. */
         val PUNCTUATION = listOf(",", ".", "?", "!", ":").map { Suggestion(it, Kind.MARK) }
