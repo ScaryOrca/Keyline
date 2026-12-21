@@ -138,7 +138,8 @@ class KeylineService :
     /** The copy last pasted: not offered again until something else is copied. */
     private var clipPasted: String? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val clipExpiry = Runnable { if (view != null && isInputViewShown && typing.isEmpty) refresh() }
+    /** The copy's minute is up: no longer offered, nor kept. */
+    private val clipExpiry = Runnable { dropCopy() }
 
     /** Takes copies out of the history, and its file, as their hour runs out. */
     private val clipCleanup = Runnable {
@@ -456,7 +457,9 @@ class KeylineService :
      * Something copied (the keyboard, as the default one, hears of every copy).
      * It is offered in the suggestion bar for a minute, and kept in the history
      * for an hour, unless marked sensitive (a password manager's) or copied
-     * while typing in a password field or incognito.
+     * while typing in a password field or incognito. A copy is no longer offered
+     * once something else is on the clipboard, or nothing (a password manager
+     * clearing it).
      */
     private fun onClipChanged() {
         val clip = try {
@@ -464,9 +467,9 @@ class KeylineService :
         } catch (_: RuntimeException) {
             null // not ours to read just now
         }
-        if (clip == null || clip.itemCount == 0) return
-        val text = clip.getItemAt(0).text?.toString()
-        if (text.isNullOrBlank()) return // pictures and the like: not offered
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        // Cleared, or pictures and the like: nothing to offer, and the last copy no longer.
+        if (text.isNullOrBlank()) return dropCopy()
         val sensitive = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
         if (!sensitive && !field.incognito) {
             clipHistory.add(text, System.currentTimeMillis())
@@ -482,6 +485,14 @@ class KeylineService :
             it.invalidate() // the symbols bar shows the latest copy
             if (isInputViewShown && typing.isEmpty) refresh()
         }
+    }
+
+    /** Stops offering the copy just made, and lets go of it. */
+    private fun dropCopy() {
+        handler.removeCallbacks(clipExpiry)
+        if (newCopy == null) return
+        newCopy = null
+        if (view != null && isInputViewShown && typing.isEmpty) refresh()
     }
 
     /** Runs [clipCleanup] when the next copy expires, if one will. */
