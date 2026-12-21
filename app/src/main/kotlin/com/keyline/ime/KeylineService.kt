@@ -135,8 +135,6 @@ class KeylineService :
 
     private var newCopy: Copy? = null
 
-    /** The copy last pasted, or taken off the clipboard: not offered again until something else is copied. */
-    private var clipHidden: String? = null
     private val handler = Handler(Looper.getMainLooper())
     /** The copy's minute is up: no longer offered, nor kept. */
     private val clipExpiry = Runnable { dropCopy() }
@@ -475,7 +473,7 @@ class KeylineService :
         if (text.isNullOrBlank()) {
             // What was copied is no longer on the clipboard: not brought back from the history either
             // (unless the clipboard just couldn't be read).
-            if (!unreadable) clipHistory.latest(System.currentTimeMillis())?.let { clipHidden = it.text }
+            if (!unreadable) clipHistory.latest(System.currentTimeMillis())?.let { hideClip(it.text) }
             return dropCopy()
         }
         val sensitive = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
@@ -486,13 +484,19 @@ class KeylineService :
         }
         deleted = null // the copy is newer
         newCopy = Copy(text, sensitive, SystemClock.elapsedRealtime())
-        clipHidden = null
         handler.removeCallbacks(clipExpiry)
         handler.postDelayed(clipExpiry, CLIP_CHIP_MS)
         view?.let {
             it.invalidate() // the symbols bar shows the latest copy
             if (isInputViewShown && typing.isEmpty) refresh()
         }
+    }
+
+    /** Keeps [text] from filling the suggestion bar, even after a restart; null for none. */
+    private fun hideClip(text: String?) {
+        if (clipHistory.hidden == text) return
+        clipHistory.hidden = text
+        clipHistory.save()
     }
 
     /** Stops offering the copy just made, and lets go of it. */
@@ -527,7 +531,7 @@ class KeylineService :
     private fun recentClip(): String? {
         val now = System.currentTimeMillis()
         return clipHistory.latest(now)
-            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && it.text != clipHidden } // a pin can be older
+            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && it.text != clipHistory.hidden } // a pin can be older
             ?.text
     }
 
@@ -544,7 +548,7 @@ class KeylineService :
         }
         ic.commitText(asPasted(text), 1)
         newCopy = null // pasted: no longer offered
-        clipHidden = text
+        hideClip(text)
         forgetLastEdit()
         autoCapitalize()
         refresh()

@@ -34,6 +34,15 @@ internal class ClipHistory(private val file: File) {
 
     private val items = ArrayList<Item>()
 
+    /**
+     * The copy last pasted, or taken off the clipboard: not to fill the
+     * suggestion bar again until it is copied again (anything else copied is
+     * newer, so it is offered instead). A password manager's copy, kept out of
+     * the history, doesn't bring it back. Saved with the rest,
+     * by its place rather than its text, so it's gone from the file with its item.
+     */
+    var hidden: String? = null
+
     /** Newest first, less any unpinned item over an hour old, which is gone from the file too. */
     fun items(now: Long): List<Item> {
         if (prune(now)) save()
@@ -50,6 +59,7 @@ internal class ClipHistory(private val file: File) {
     fun add(copied: String?, now: Long) {
         if (copied == null || copied.all { it <= ' ' }) return
         val text = copied.take(MAX_LENGTH)
+        if (text == hidden) hidden = null // copied again: offered again
         val pinned = items.any { it.text == text && it.pinned }
         items.removeAll { it.text == text }
         items.add(0, Item(text, now, pinned))
@@ -87,6 +97,8 @@ internal class ClipHistory(private val file: File) {
         try {
             tmp.bufferedWriter().use { w ->
                 for (it in items) w.write(it.toLine() + "\n")
+                // Two fields: a line older versions pass over as damaged.
+                items.indexOfFirst { it.text == hidden }.takeIf { it >= 0 }?.let { w.write("$HIDDEN\t$it\n") }
             }
         } catch (_: IOException) {
             tmp.delete()
@@ -97,6 +109,9 @@ internal class ClipHistory(private val file: File) {
 
     companion object {
         const val LIFETIME_MS = 60 * 60 * 1000L
+
+        /** Marks, in the file, the line of the [hidden] copy. */
+        private const val HIDDEN = "h"
 
         /** Unpinned items kept at most, and the longest text kept. */
         const val MAX_ITEMS = 30
@@ -112,7 +127,13 @@ internal class ClipHistory(private val file: File) {
             val h = ClipHistory(File(dir, "clips.txt"))
             if (h.file.exists()) {
                 try {
-                    h.file.forEachLine { line -> Item.fromLine(line)?.let { h.items += it } }
+                    h.file.forEachLine { line ->
+                        if (line.startsWith("$HIDDEN\t")) {
+                            line.substringAfter('\t').toIntOrNull()?.let { h.items.getOrNull(it) }?.let { h.hidden = it.text }
+                        } else {
+                            Item.fromLine(line)?.let { h.items += it }
+                        }
+                    }
                 } catch (_: IOException) {
                     // nothing more to read: what there is so far
                 }

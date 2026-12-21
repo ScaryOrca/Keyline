@@ -61,6 +61,38 @@ class ClipHistoryTest {
     }
 
     @Test
+    fun hiddenCopyStaysHiddenAfterLoading() {
+        val folder = dir.newFolder()
+        val now = System.currentTimeMillis()
+        ClipHistory.load(folder, now).apply {
+            add("older", now)
+            add("cleared", now)
+            hidden = "cleared"
+            save()
+        }
+        val file = File(folder, "clips.txt")
+        assertEquals(1, file.readText().split("cleared").size - 1) // by its place, not its text again
+        val loaded = ClipHistory.load(folder, now)
+        assertEquals("cleared", loaded.hidden)
+        assertEquals(listOf("cleared", "older"), loaded.items(now).map { it.text })
+        loaded.add("cleared", now)
+        assertNull(loaded.hidden) // copied again
+    }
+
+    @Test
+    fun hiddenCopyLeavesTheFileWithItsItem() {
+        val folder = dir.newFolder()
+        ClipHistory.load(folder, now = 0).apply {
+            add("cleared", 0)
+            hidden = "cleared"
+            save()
+            items(ClipHistory.LIFETIME_MS + 1)
+        }
+        assertEquals("", File(folder, "clips.txt").readText())
+        assertNull(ClipHistory.load(folder, now = ClipHistory.LIFETIME_MS + 1).hidden)
+    }
+
+    @Test
     fun survivesSavingIncludingLineBreaks() {
         val folder = dir.newFolder()
         val text = "line one\nline\ttwo \\ end"
