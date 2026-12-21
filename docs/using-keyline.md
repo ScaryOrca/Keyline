@@ -132,7 +132,7 @@ the dictionary's words you have told Keyline to forget, to allow them again.
 - The bar above the symbols shows the latest copy. Tap it for the clipboard, where
   a tap pastes, and holding then sliding pins or deletes.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
-  and copies made in a password field or incognito, are never kept.
+  and copies made in a password or PIN field or incognito, are never kept.
 
 - Clean links, under Typing, takes the tracking out of links as you paste them from
   the bar or the clipboard: `utm_source` and its like, what sites such as YouTube and
