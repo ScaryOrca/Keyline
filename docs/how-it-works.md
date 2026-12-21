@@ -94,6 +94,44 @@ English sentences of [Tatoeba](https://tatoeba.org), licensed
 sentence is held out to test with
 (the simulator's `words.txt --sentences held_out.txt bigrams.txt`).
 
+## Spanish
+
+`app/src/main/assets/es/` holds the Spanish data, built by `tools/build_spanish.py`
+from the same two sources as English: FrequencyWords `es_50k.txt` for the words,
+and Tatoeba's Spanish sentences for the word pairs, with every 50th held out.
+
+The subtitles often leave accents off ("tenias") or add them where they don't
+belong ("nó"). Accented letters are typed with the plain key, so a spelling like
+that would be offered in place of the real word. The script checks each word
+against a [Hunspell](https://hunspell.github.io) Spanish dictionary (LibreOffice's
+`es_ES`, used only while building, not shipped). A word it doesn't know is left out
+when another spelling with different accents is a word, which drops 819 misspellings.
+Names get their capitals from Hunspell, or from how Tatoeba writes them.
+
+Many Spanish words differ only by an accent, such as el and él, que and qué, or si
+and sí. The word before rarely tells them apart ("con el coche", "con él"), but
+the word after usually does. So once the next word, punctuation or enter is typed,
+Keyline looks again at the word before. If the other spelling fits better with what
+came before and after, it swaps the word. `es/ends.txt` holds, for those words, how
+often each comes right before punctuation, since "él" often ends a sentence and
+"el" never does. Before a `?` the question words (qué, cómo, dónde...) are favored,
+and so are they right after `¿`. A word picked from the bar, or typed with its
+accent on the full keyboard, is never changed.
+
+Measured the same way as English (3,000 held-out sentences, taps with noise of 0.4
+of a key, the true previous word as context), the first choice is right:
+
+| | Tatoeba | Subtitles |
+|---|---|---|
+| English | 91.1% | 89.1% |
+| Spanish, without the accent swap | 89.8% | 88.7% |
+| Spanish | 91.3% | 89.8% |
+
+The subtitles are 3,000 lines from OpenSubtitles 2018 in each language, none of them
+used to build the data. Word pairs from 10 million lines of Spanish subtitles were
+also tried, alone and with Tatoeba's. They did no better on the subtitles and worse
+on Tatoeba, at seven times the size.
+
 ## Emoji
 
 `app/src/main/assets/emoji.txt` is built from Unicode's

@@ -53,6 +53,9 @@ internal class TypedWord(
      */
     var shiftBefore: ShiftState? = null
 
+    /** It comes right after "¿": a word that asks, if it can be ("qué", not "que"). */
+    var asking = false
+
     val isEmpty get() = taps.isEmpty()
 
     /** Whether all of it is from the full keyboard, so that each letter has its own case. */

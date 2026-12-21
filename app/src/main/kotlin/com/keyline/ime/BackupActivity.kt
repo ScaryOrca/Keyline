@@ -84,7 +84,7 @@ internal class BackupActivity : Screen() {
     }
 
     private fun export(file: Uri) {
-        val (words, touch) = Engine.get(this).learned() ?: return
+        val (words, touch) = Engine.get(this).learnedEverywhere() ?: return
         val clips = if (exportClips) ClipHistory.get(this).pinned else emptyList()
         val text = Backup(Prefs.export(this), touch, words, Shortcuts.get(this).items, clips).write()
         thread(name = "export") {

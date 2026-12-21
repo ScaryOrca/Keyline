@@ -20,6 +20,11 @@ internal class TypingActivity : Screen() {
         super.onCreate(savedInstanceState)
         show(R.string.typing) {
             addView(group().apply {
+                addView(choice(R.string.setup_language, Language.entries, LANGUAGE_NAMES, Prefs::language) {
+                    Prefs.setLanguage(context, it)
+                    Engine.get(context).use(it) // now, so the numbers below are this language's
+                    whenLoaded(::showStats)
+                })
                 addView(toggle(R.string.setup_autocorrect, R.string.setup_autocorrect_sub, Prefs::autocorrect, Prefs::setAutocorrect))
                 addView(link(R.string.shortcuts, R.string.setup_shortcuts_sub) { open(ShortcutsActivity::class.java) })
                 addView(link(R.string.words, R.string.setup_words_sub) { open(WordsActivity::class.java) })
@@ -78,10 +83,16 @@ internal class TypingActivity : Screen() {
     }
 
     companion object {
-        /** Whether it corrects, and how many shortcuts there are. */
+        private val LANGUAGE_NAMES = mapOf(
+            Language.ENGLISH to R.string.language_english,
+            Language.SPANISH to R.string.language_spanish,
+        )
+
+        /** The language, whether it corrects, and how many shortcuts there are. */
         fun summary(c: Context): String {
             val shortcuts = Shortcuts.get(c).items.size
             return listOf(
+                c.getString(LANGUAGE_NAMES.getValue(Prefs.language(c))),
                 c.getString(if (Prefs.autocorrect(c)) R.string.typing_autocorrect_on else R.string.typing_autocorrect_off),
                 if (shortcuts == 0) c.getString(R.string.typing_no_shortcuts)
                 else c.resources.getQuantityString(R.plurals.typing_shortcuts, shortcuts, shortcuts),

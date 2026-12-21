@@ -70,6 +70,13 @@ class Decoder(
             fun at(x: Float) = Tap(x, -1, near = false)
 
             fun exactly(letter: Int) = Tap(Layout.x(letter), letter, near = false)
+
+            /** A letter picked exactly, plain or with an accent (ñ); null for other characters. */
+            fun exactly(c: Char): Tap? {
+                val letter = LanguageModel.letterOf(c)
+                if (letter < 0) return null
+                return Tap(Layout.x(letter), letter, near = false, c.lowercaseChar().takeIf { Layout.index(it) < 0 })
+            }
         }
     }
 

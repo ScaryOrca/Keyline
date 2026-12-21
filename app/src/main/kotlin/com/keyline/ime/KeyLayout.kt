@@ -200,7 +200,7 @@ internal class KeyLayout(private val sizes: Sizes) {
         // Letters a little larger than the number row, the comma and period as large; symbols between.
         text == "," || text == "." -> 24
         symbols || base != Base.FULL || text == null -> 22
-        text[0] in 'a'..'z' -> 24
+        text[0] in 'a'..'z' || text[0] == 'ñ' -> 24
         text[0] in '0'..'9' -> 21
         else -> 22
     }

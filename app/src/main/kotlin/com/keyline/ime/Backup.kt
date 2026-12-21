@@ -3,7 +3,7 @@ package com.keyline.ime
 /**
  * What Keyline has learned and how it is set up, as one text file to move to
  * another phone or install: a heading, then a section each for the settings, the
- * touch model, the learned words, the shortcuts and (if the user chose to) the
+ * touch model, the learned words (a section for each language), the shortcuts and (if the user chose to) the
  * pinned clips, in the forms the app itself keeps them in. The last line marks the file as whole.
  */
 internal class Backup(
@@ -11,8 +11,8 @@ internal class Backup(
     val settings: Map<String, String>,
     /** As [com.keyline.engine.TouchModel.serialize] writes it. */
     val touch: String,
-    /** As [com.keyline.engine.LanguageModel.writeUserData] writes them. */
-    val words: String,
+    /** By language, as [com.keyline.engine.LanguageModel.writeUserData] writes them. */
+    val words: Map<Language, String>,
     val shortcuts: List<Shortcuts.Item>,
     val clips: List<ClipHistory.Item>,
 ) {
@@ -22,8 +22,14 @@ internal class Backup(
         for ((key, value) in settings) appendLine("$key\t$value")
         appendLine(TOUCH)
         appendLine(touch)
+        // English under the name it had before there were other languages.
         appendLine(WORDS)
-        append(words)
+        append(words[Language.ENGLISH].orEmpty())
+        for ((language, learned) in words) {
+            val name = language.backupName ?: continue
+            appendLine("[words $name]")
+            append(learned)
+        }
         appendLine(SHORTCUTS)
         for (shortcut in shortcuts) appendLine(shortcut.toLine())
         appendLine(CLIPS)
@@ -55,7 +61,10 @@ internal class Backup(
                 settings = sections[SETTINGS].orEmpty().filter { '\t' in it }
                     .associate { it.substringBefore('\t') to it.substringAfter('\t') },
                 touch = sections[TOUCH]?.firstOrNull().orEmpty(),
-                words = sections[WORDS].orEmpty().joinToString("\n"),
+                words = Language.entries.mapNotNull { language ->
+                    val section = language.backupName?.let { "[words $it]" } ?: WORDS
+                    sections[section]?.let { language to it.joinToString("\n") }
+                }.toMap(),
                 // None in a file from before there were any.
                 shortcuts = sections[SHORTCUTS].orEmpty().mapNotNull(Shortcuts.Item::fromLine),
                 clips = sections[CLIPS].orEmpty().mapNotNull(ClipHistory.Item::fromLine).filter { it.pinned },
