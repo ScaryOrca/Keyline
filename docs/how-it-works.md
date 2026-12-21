@@ -41,7 +41,7 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   missed spaces, and splits about 1 in 1,400 ordinary words wrongly.
 - **Learning**: every accepted word updates word and bigram counts and, tap by
   tap, the touch model's bias and spread. So the keyboard adapts to how you aim.
-  Password fields and fields that ask for no personalized learning (incognito
+  Password fields (PINs too) and fields that ask for no personalized learning (incognito
   tabs in Chrome, Firefox and most other browsers set this) keep nothing at
   all: no word or pair counts, no touch model changes, no taps kept in memory
   for reopening words, and no recent emoji or skin tone saved. Suggestions there

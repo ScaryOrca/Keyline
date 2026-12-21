@@ -15,15 +15,17 @@ internal class Field(info: EditorInfo) {
         InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
     )
 
-    /** Of any kind, not just text: a number password has the same variation, and is as exact. */
-    private val isAddress = variation == InputType.TYPE_TEXT_VARIATION_URI
+    private val isAddress = isText && variation == InputType.TYPE_TEXT_VARIATION_URI
 
-    /** A password field: nothing typed on the full keyboard is shown in the bar or composed. */
+    /**
+     * A password field, of letters or of numbers (a PIN): nothing typed is shown in
+     * the bar or composed, and nothing is kept.
+     */
     val isPassword = isText && variation in setOf(
         InputType.TYPE_TEXT_VARIATION_PASSWORD,
         InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
         InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-    )
+    ) || kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
 
     /** Passwords, web addresses and email: typed as is, punctuation without spaces, no emoji. */
     val exact = isPassword || isAddress || isEmail
