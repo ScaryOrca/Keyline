@@ -92,8 +92,10 @@ class DecoderTest {
     @Test
     fun corpusPairsHelpDecoding() {
         loadPairs()
-        // After "new", taps on "york" read as york.
-        assertEquals("York", best(taps("york"), "new"))
+        // Taps a key off "york" read as another word on their own, as York only after "new".
+        val taps = taps("tork")
+        assertNotEquals("York", best(taps))
+        assertEquals("York", best(taps, "new"))
     }
 
     @Test
@@ -156,10 +158,15 @@ class DecoderTest {
 
     @Test
     fun previousWordChangesTheChoice() {
-        // "york" and "took" share taps closely enough that context decides.
+        // Taps between "york" and "book": book, until "new york" has been written a few times.
+        val taps = taps("yook")
+        assertNotEquals("York", best(taps, "new"))
         repeat(5) { lm.learn("york", "new") }
-        assertEquals("York", best(taps("york"), "new"))
-        assertEquals("York", best(taps("york"), "New"))
+        assertEquals("York", best(taps, "new"))
+        assertEquals("York", best(taps, "New"))
+        // Only after "new": on their own, or after another word, still book.
+        assertNotEquals("York", best(taps))
+        assertNotEquals("York", best(taps, "the"))
     }
 
     @Test
