@@ -41,24 +41,38 @@ class BackupTest {
         assertEquals(backup.settings, Backup.read(backup.write().replace("\n", "\r\n"))?.settings)
     }
 
-    /** As v0.1 wrote them. */
+    /** A backup as a release wrote it: files kept in the test resources, written by that release's code. */
+    private fun released(version: String): Backup {
+        val text = javaClass.getResource("/backups/backup-$version.txt")!!.readText()
+        return Backup.read(text)!!
+    }
+
+    /** v0.1 had no shortcuts. */
     @Test
-    fun readsOnesWithoutShortcuts() {
-        val old = backup.write().lines().filterNot { it == "[shortcuts]" || it.startsWith("s\t") }.joinToString("\n")
-        assertEquals(emptyList<Shortcuts.Item>(), Backup.read(old)!!.shortcuts)
-        assertEquals(backup.settings, Backup.read(old)!!.settings)
+    fun readsV01() {
+        val old = released("v0.1")
+        assertEquals(backup.settings, old.settings)
+        assertEquals(backup.touch, old.touch)
+        assertEquals(mapOf(Language.ENGLISH to "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2"), old.words)
+        assertEquals(emptyList<Shortcuts.Item>(), old.shortcuts)
+        assertEquals(listOf(clip), old.clips.map { it.text })
+        assertTrue(old.clips.single().pinned)
+    }
+
+    /** v0.2 to v0.4, before Spanish: English words only, in "[words]". */
+    @Test
+    fun readsV04() {
+        val old = released("v0.4")
+        assertEquals(backup.settings, old.settings)
+        assertEquals(backup.touch, old.touch)
+        assertEquals(mapOf(Language.ENGLISH to "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2"), old.words)
+        assertEquals(listOf("[end]" to "1 Main St\nTown\t\\\\"), old.shortcuts.map { it.name to it.text })
+        assertEquals(listOf(clip), old.clips.map { it.text })
     }
 
     @Test
     fun emptyIsStillABackup() {
         assertNotNull(Backup.read(Backup(emptyMap(), "", emptyMap(), emptyList(), emptyList()).write()))
-    }
-
-    /** As Keyline wrote them before Spanish: English words only, in "[words]". */
-    @Test
-    fun readsOnesWithOneLanguage() {
-        val old = backup.write().lines().filterNot { it == "[words es]" || "ñandú" in it }.joinToString("\n")
-        assertEquals(mapOf(Language.ENGLISH to "u\tkeyline\t3\nx\tthe\nb\tuse\tkeyline\t2"), Backup.read(old)!!.words)
     }
 
     @Test

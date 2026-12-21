@@ -92,8 +92,10 @@ class DecoderTest {
     @Test
     fun corpusPairsHelpDecoding() {
         loadPairs()
-        // After "new", taps on "york" read as york.
-        assertEquals("York", best(taps("york"), "new"))
+        // Taps a key off "york" read as another word on their own, as York only after "new".
+        val taps = taps("tork")
+        assertNotEquals("York", best(taps))
+        assertEquals("York", best(taps, "new"))
     }
 
     @Test
@@ -131,8 +133,14 @@ class DecoderTest {
 
     @Test
     fun literalIsAlwaysOffered() {
-        val result = decode(taps("the"))
-        assertTrue(result.literal in result.words.map { it.word })
+        // Taps that read as another word still offer exactly what was tapped.
+        val result = decode(taps("leyyiwfe"))
+        assertEquals("leyyiwfe", result.literal)
+        assertEquals("keyboard", result.best()?.word)
+        assertEquals(Kind.LITERAL, result.words.single { it.word == "leyyiwfe" }.kind)
+        // When what was tapped is a word, it is offered once, as that word.
+        val word = decode(taps("the"))
+        assertEquals(listOf(Kind.WORD), word.words.filter { it.word == "the" }.map { it.kind })
     }
 
     @Test
@@ -156,22 +164,32 @@ class DecoderTest {
 
     @Test
     fun previousWordChangesTheChoice() {
-        // "york" and "took" share taps closely enough that context decides.
+        // Taps between "york" and "book": book, until "new york" has been written a few times.
+        val taps = taps("yook")
+        assertNotEquals("York", best(taps, "new"))
         repeat(5) { lm.learn("york", "new") }
-        assertEquals("York", best(taps("york"), "new"))
-        assertEquals("York", best(taps("york"), "New"))
+        assertEquals("York", best(taps, "new"))
+        assertEquals("York", best(taps, "New"))
+        // Only after "new": on their own, or after another word, still book.
+        assertNotEquals("York", best(taps))
+        assertNotEquals("York", best(taps, "the"))
     }
 
     @Test
     fun touchModelLearnsAConsistentOffset() {
+        // Taps nearly half a key to the right: letter by letter, other keys. (The words
+        // can still come out right, so the letters are what show the offset is used.)
         val shift = 0.45f
-        assertTrue(decode(taps("hello", shift)).words.isNotEmpty())
+        val taps = taps("hello", shift)
+        assertNotEquals("hello", decode(taps).literal)
         repeat(1500) {
             val letter = it % Layout.LETTERS
             touch.observe(Layout.x(letter) + shift, letter)
         }
         assertEquals(shift, touch.mean(0) - Layout.x(0), 0.05f)
-        assertEquals("hello", best(taps("hello", shift)))
+        // Learned: the same taps are those letters.
+        assertEquals("hello", decode(taps).literal)
+        assertEquals("hello", best(taps))
     }
 
     @Test
@@ -366,7 +384,6 @@ class DecoderTest {
         assertEquals("Pokémon", corrected("pokemon"))
         assertEquals("Beyoncé", corrected("beyonce"))
         assertEquals("Pokémon", best(taps("pokemon")))
-        assertEquals("muñequita", corrected("muñequita"))
         lm.learn("Zbyněk", null)
         assertEquals("zbyněk", corrected("zbynek"))
     }
@@ -378,7 +395,7 @@ class DecoderTest {
             assertEquals(typed, result.literal)
             return Decoder.autocorrection(result)?.word ?: typed
         }
-        for (word in listOf("café", "thé", "ñandu")) assertEquals(word, fixed(word))
+        for (word in listOf("café", "thé", "ñandu", "muñequita")) assertEquals(word, fixed(word))
         assertEquals("jalapeño", fixed("jalspeño"))
     }
 
