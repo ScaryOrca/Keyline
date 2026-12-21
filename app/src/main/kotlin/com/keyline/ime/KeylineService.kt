@@ -135,8 +135,6 @@ class KeylineService :
 
     private var newCopy: Copy? = null
 
-    /** The copy last pasted: not offered again until something else is copied. */
-    private var clipPasted: String? = null
     private val handler = Handler(Looper.getMainLooper())
     /** The copy's minute is up: no longer offered, nor kept. */
     private val clipExpiry = Runnable { dropCopy() }
@@ -145,6 +143,7 @@ class KeylineService :
     private val clipCleanup = Runnable {
         clipHistory.items(System.currentTimeMillis())
         view?.invalidate() // the symbols bar shows the latest copy
+        refreshIfIdle() // and the suggestion bar may offer it
         scheduleClipCleanup()
     }
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
@@ -462,23 +461,32 @@ class KeylineService :
      * clearing it).
      */
     private fun onClipChanged() {
+        var unreadable = false
         val clip = try {
             clipboard?.primaryClip
         } catch (_: RuntimeException) {
-            null // not ours to read just now
+            unreadable = true // not ours to read just now
+            null
         }
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
         // Cleared, or pictures and the like: nothing to offer, and the last copy no longer.
-        if (text.isNullOrBlank()) return dropCopy()
+        if (text.isNullOrBlank()) {
+            // What was copied is no longer on the clipboard: not brought back from the history either
+            // (unless the clipboard just couldn't be read). If the last copy wasn't kept (a password
+            // manager's), the history's newest was never on the clipboard just now: it stays.
+            if (!unreadable && lastCopyKept) clipHistory.latest(System.currentTimeMillis())?.let { hideClip(it.text) }
+            if (!unreadable) lastCopyKept = false
+            return dropCopy()
+        }
         val sensitive = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
-        if (!sensitive && !field.incognito) {
+        lastCopyKept = !sensitive && !field.incognito
+        if (lastCopyKept) {
             clipHistory.add(text, System.currentTimeMillis())
             clipHistory.save()
             scheduleClipCleanup()
         }
         deleted = null // the copy is newer
         newCopy = Copy(text, sensitive, SystemClock.elapsedRealtime())
-        clipPasted = null
         handler.removeCallbacks(clipExpiry)
         handler.postDelayed(clipExpiry, CLIP_CHIP_MS)
         view?.let {
@@ -487,11 +495,23 @@ class KeylineService :
         }
     }
 
+    /** Whether the last copy went into the history: then it is the history's newest. */
+    private var lastCopyKept = true
+
+    /** Keeps [text] from filling the suggestion bar, even after a restart, if it is in the history. */
+    private fun hideClip(text: String) {
+        if (clipHistory.hide(text)) clipHistory.save()
+    }
+
     /** Stops offering the copy just made, and lets go of it. */
     private fun dropCopy() {
         handler.removeCallbacks(clipExpiry)
-        if (newCopy == null) return
         newCopy = null
+        refreshIfIdle()
+    }
+
+    /** Rebuilds the suggestion bar if it shows what isn't being typed, which may be a copy. */
+    private fun refreshIfIdle() {
         if (view != null && isInputViewShown && typing.isEmpty) refresh()
     }
 
@@ -510,12 +530,12 @@ class KeylineService :
 
     /**
      * A copy from the last hour to fill an otherwise empty bar: the history's
-     * newest, unless just pasted. Null if none.
+     * newest, unless just pasted or taken off the clipboard. Null if none.
      */
     private fun recentClip(): String? {
         val now = System.currentTimeMillis()
         return clipHistory.latest(now)
-            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && it.text != clipPasted } // a pin can be older
+            ?.takeIf { now - it.time <= ClipHistory.LIFETIME_MS && !it.hidden } // a pin can be older
             ?.text
     }
 
@@ -532,7 +552,7 @@ class KeylineService :
         }
         ic.commitText(asPasted(text), 1)
         newCopy = null // pasted: no longer offered
-        clipPasted = text
+        hideClip(text)
         forgetLastEdit()
         autoCapitalize()
         refresh()

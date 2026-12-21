@@ -61,6 +61,46 @@ class ClipHistoryTest {
     }
 
     @Test
+    fun hiddenCopyStaysHiddenAfterLoading() {
+        val folder = dir.newFolder()
+        val now = System.currentTimeMillis()
+        ClipHistory.load(folder, now).apply {
+            add("older", now)
+            add("cleared", now)
+            assertTrue(hide("cleared"))
+            save()
+        }
+        val file = File(folder, "clips.txt")
+        assertEquals(1, file.readText().split("cleared").size - 1) // by its place, not its text again
+        val loaded = ClipHistory.load(folder, now)
+        assertEquals(listOf("cleared"), loaded.items(now).filter { it.hidden }.map { it.text })
+        assertEquals(listOf("cleared", "older"), loaded.items(now).map { it.text })
+        loaded.add("cleared", now)
+        assertEquals(emptyList<String>(), loaded.items(now).filter { it.hidden }.map { it.text }) // copied again
+    }
+
+    @Test
+    fun hiddenCopyLeavesTheFileWithItsItem() {
+        val folder = dir.newFolder()
+        ClipHistory.load(folder, now = 0).apply {
+            add("cleared", 0)
+            hide("cleared")
+            save()
+            items(ClipHistory.LIFETIME_MS + 1)
+        }
+        assertEquals("", File(folder, "clips.txt").readText())
+    }
+
+    @Test
+    fun onlyKeptCopiesAreHidden() {
+        val history = ClipHistory(File(dir.newFolder(), "clips.txt"))
+        history.add("ordinary", 0)
+        history.hide("ordinary")
+        assertFalse(history.hide("a password, never kept"))
+        assertEquals(listOf(true), history.items(0).map { it.hidden }) // still hidden
+    }
+
+    @Test
     fun survivesSavingIncludingLineBreaks() {
         val folder = dir.newFolder()
         val text = "line one\nline\ttwo \\ end"

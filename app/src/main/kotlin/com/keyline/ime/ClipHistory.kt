@@ -19,6 +19,12 @@ internal class ClipHistory(private val file: File) {
         val time: Long,
         var pinned: Boolean,
     ) {
+        /**
+         * Pasted, or taken off the clipboard: not to fill the suggestion bar
+         * again. Copying the text again makes a new item, offered again.
+         */
+        var hidden = false
+
         /** This item on one line, for a file. */
         fun toLine(): String = "${if (pinned) "p" else "u"}\t$time\t${escape(text)}"
 
@@ -33,6 +39,17 @@ internal class ClipHistory(private val file: File) {
     }
 
     private val items = ArrayList<Item>()
+
+    /**
+     * Marks [text]'s item [Item.hidden]; returns whether there was one to mark.
+     * Text that isn't kept (a password manager's copy) has none, so nothing of
+     * it is held here.
+     */
+    fun hide(text: String): Boolean {
+        val item = items.find { it.text == text } ?: return false
+        item.hidden = true
+        return true
+    }
 
     /** Newest first, less any unpinned item over an hour old, which is gone from the file too. */
     fun items(now: Long): List<Item> {
@@ -52,7 +69,7 @@ internal class ClipHistory(private val file: File) {
         val text = copied.take(MAX_LENGTH)
         val pinned = items.any { it.text == text && it.pinned }
         items.removeAll { it.text == text }
-        items.add(0, Item(text, now, pinned))
+        items.add(0, Item(text, now, pinned)) // not hidden: copied again, it is offered again
         prune(now)
         var unpinned = 0
         items.removeAll { !it.pinned && ++unpinned > MAX_ITEMS }
@@ -87,6 +104,9 @@ internal class ClipHistory(private val file: File) {
         try {
             tmp.bufferedWriter().use { w ->
                 for (it in items) w.write(it.toLine() + "\n")
+                // Two fields: a line older versions pass over as damaged.
+                // Hidden ones by their places, not their text: gone from the file with their items.
+                items.forEachIndexed { i, it -> if (it.hidden) w.write("$HIDDEN\t$i\n") }
             }
         } catch (_: IOException) {
             tmp.delete()
@@ -97,6 +117,9 @@ internal class ClipHistory(private val file: File) {
 
     companion object {
         const val LIFETIME_MS = 60 * 60 * 1000L
+
+        /** Marks, in the file, the line of an [Item.hidden] copy. */
+        private const val HIDDEN = "h"
 
         /** Unpinned items kept at most, and the longest text kept. */
         const val MAX_ITEMS = 30
@@ -112,7 +135,13 @@ internal class ClipHistory(private val file: File) {
             val h = ClipHistory(File(dir, "clips.txt"))
             if (h.file.exists()) {
                 try {
-                    h.file.forEachLine { line -> Item.fromLine(line)?.let { h.items += it } }
+                    h.file.forEachLine { line ->
+                        if (line.startsWith("$HIDDEN\t")) {
+                            line.substringAfter('\t').toIntOrNull()?.let { h.items.getOrNull(it) }?.hidden = true
+                        } else {
+                            Item.fromLine(line)?.let { h.items += it }
+                        }
+                    }
                 } catch (_: IOException) {
                     // nothing more to read: what there is so far
                 }

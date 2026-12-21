@@ -127,8 +127,9 @@ the dictionary's words you have told Keyline to forget, to allow them again.
 ## Clipboard
 
 - A copy is offered in the suggestion bar for a minute, as dots if a password
-  manager marked it sensitive, or until the clipboard is cleared. For the rest of the hour it fills the bar whenever
-  the bar would be empty, until it is pasted.
+  manager marked it sensitive. For the rest of the hour it fills the bar whenever
+  the bar would be empty, until it is pasted. Once the clipboard is cleared, the
+  bar no longer offers it.
 - The bar above the symbols shows the latest copy. Tap it for the clipboard, where
   a tap pastes, and holding then sliding pins or deletes.
 - Copies are kept for an hour, and pinned ones until unpinned. Sensitive copies,
