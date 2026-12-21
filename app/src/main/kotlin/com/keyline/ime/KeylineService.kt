@@ -755,7 +755,10 @@ class KeylineService :
         lastCommit = null
         if (ic.getTextBeforeCursor(commit.text.length, 0)?.toString() != commit.text) return false
         ic.deleteSurroundingText(commit.text.length, 0)
-        if (commit.learned) engine.decoder?.let { unlearnWords(it.languageModel, commit.word, commit.typing.prev) }
+        if (commit.learned) {
+            engine.decoder?.let { unlearnWords(it.languageModel, commit.word, commit.typing.prev) }
+            engine.noteChange() // taken back: saved like learning, or a save before would keep it
+        }
         commit.replaced?.let { ic.commitText(it, 1) }
         typing = TypedWord(commit.typing.prev, commit.typing.shift).apply {
             taps += commit.typing.taps
@@ -1177,6 +1180,7 @@ class KeylineService :
         if (commit.learned) {
             unlearnWords(words, commit.word, commit.typing.prev)
             learnWords(words, better, commit.typing.prev)
+            engine.noteChange()
         }
         return better
     }
