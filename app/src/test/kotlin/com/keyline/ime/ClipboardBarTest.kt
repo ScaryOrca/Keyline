@@ -69,7 +69,6 @@ class ClipboardBarTest {
         kb.field()
         kb.copy("hunter3", sensitive = true)
         kb.idle(61_000)
-        kb.refresh()
         assertNull(heldCopy())
         assertFalse("••••••" in kb.bar())
     }
@@ -91,7 +90,6 @@ class ClipboardBarTest {
         kb.field()
         kb.copy("next text")
         kb.idle(2 * 60_000)
-        kb.refresh()
         assertEquals("past its minute, from the history", listOf("next text"), kb.bar())
         // The hour runs out with the keyboard sitting idle.
         kb.idle(59 * 60_000)
