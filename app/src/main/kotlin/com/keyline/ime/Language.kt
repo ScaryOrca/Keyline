@@ -13,6 +13,12 @@ internal enum class Language(
      * meant, not the same letters without them ("qué", not "que").
      */
     val questionWords: Set<String> = emptySet(),
+    /**
+     * A letter of its own, in the strip's hold-and-slide picker right after its
+     * plain letter, and the mark above it there. The strip itself has only the
+     * plain letter, which types either.
+     */
+    val pickerExtra: Pair<Char, String>? = null,
     /** Marks that open a sentence, offered in the bar at the start of one. */
     val openingMarks: List<String> = emptyList(),
     /** Emoji are suggested for its words: their keywords are in English. */
@@ -25,6 +31,7 @@ internal enum class Language(
             "qué", "cómo", "dónde", "adónde", "cuándo", "quién", "quiénes", "cuál", "cuáles",
             "cuánto", "cuánta", "cuántos", "cuántas",
         ),
+        pickerExtra = 'ñ' to "¿",
         openingMarks = listOf("¿", "¡"),
     ),
     ;

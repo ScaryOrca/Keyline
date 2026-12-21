@@ -190,6 +190,7 @@ class KeylineService :
             Prefs.HEIGHT -> remakeView()
             Prefs.LANGUAGE -> {
                 view.letterRows = Prefs.language(this).letterRows
+                view.pickerExtra = Prefs.language(this).pickerExtra
                 // After the engine has heard of it too, and loaded the language's words.
                 handler.post { engine.whenReady { if (isInputViewShown) refresh() } }
             }
@@ -207,6 +208,7 @@ class KeylineService :
         v.hideComma = Prefs.hideComma(this)
         v.cleanLinks = Prefs.cleanLinks(this)
         v.letterRows = Prefs.language(this).letterRows
+        v.pickerExtra = Prefs.language(this).pickerExtra
         v.clipHistory = clipHistory
         styleNavigationBar(v)
         return KeyboardFrame(v).also {
@@ -515,9 +517,9 @@ class KeylineService :
         addTap(Decoder.Tap.at(x))
     }
 
-    override fun onExactLetter(letter: Int) {
+    override fun onExactLetter(letter: Char) {
         noteOwnEdit()
-        addTap(Decoder.Tap.exactly(letter))
+        addTap(Decoder.Tap.exactly(letter) ?: return)
     }
 
     private fun addTap(tap: Decoder.Tap) {

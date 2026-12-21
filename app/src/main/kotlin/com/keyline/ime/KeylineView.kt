@@ -75,7 +75,7 @@ internal class KeylineView(context: Context) : View(context) {
         /** A tap on the strip at [x], in key widths (0 to [Layout.WIDTH]). */
         fun onLetterTap(x: Float)
 
-        fun onExactLetter(letter: Int)
+        fun onExactLetter(letter: Char)
 
         fun onSuggestion(slot: Int)
 
@@ -164,6 +164,9 @@ internal class KeylineView(context: Context) : View(context) {
     /** The full keyboard's number row; off, the top row's digits are a hold away. */
     var numberRow = false
         set(on) = change(field != on) { field = on }
+
+    /** A letter of the language's own for the strip's picker, after its plain letter, with the mark above it. */
+    var pickerExtra: Pair<Char, String>? = null
 
     /** The full keyboard's letters, row by row, as the language has them. */
     var letterRows = KeySets.LETTER_ROWS
@@ -895,8 +898,8 @@ internal class KeylineView(context: Context) : View(context) {
 
     private fun startMagnifier(p: Pointer) {
         if (magnifier != null) return // one at a time
-        val start = Layout.rankOf(Layout.nearest(strip.toKeys(p.downX)))
-        magnifier = Magnifier(this, look, p, start).also { it.update() }
+        val held = Layout.nearest(strip.toKeys(p.downX))
+        magnifier = Magnifier(this, look, p, held, pickerExtra).also { it.update() }
         bump()
         invalidate()
     }

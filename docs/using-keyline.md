@@ -175,8 +175,9 @@ so there the password manager shows its own popup, if it has one.
 Keyline types in English or Spanish, chosen under Typing. Each has its own
 dictionary and its own learned words; how you tap is shared. In Spanish:
 
-- Accented letters and ñ are on their plain keys on the strip: tap n for ñ. The full
-  keyboard has an ñ key.
+- Accented letters and ñ are on their plain keys on the strip: tap n for ñ. To spell
+  out a word Keyline doesn't know, hold the strip and slide: ñ is right after n, with
+  ¿ above it. The full keyboard has an ñ key.
 - At the start of a sentence, the bar offers ¿ and ¡. In symbols, they are also a
   hold on ? and !.
 - Words that differ only by an accent are put right by what follows. "con el" becomes

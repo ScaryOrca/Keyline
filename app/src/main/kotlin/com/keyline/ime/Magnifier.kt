@@ -2,6 +2,7 @@ package com.keyline.ime
 
 import android.graphics.Canvas
 import android.view.View
+import com.keyline.engine.LanguageModel
 import com.keyline.engine.Layout
 import kotlin.math.floor
 import kotlin.math.max
@@ -22,9 +23,35 @@ internal class Magnifier(
     private val view: View,
     private val look: Look,
     val owner: Pointer,
-    /** The place along the strip of the letter held. */
-    private val start: Int,
+    /** The letter held. */
+    held: Int,
+    /** A letter of the language's own, after its plain one, and the mark above it. */
+    extra: Pair<Char, String>?,
 ) {
+    /** The letters to pick from, in strip order, and the marks above them. */
+    private val letters: String
+    private val marks: List<String>
+
+    init {
+        val letters = StringBuilder()
+        val marks = ArrayList<String>()
+        for (rank in 0 until Layout.LETTERS) {
+            val letter = Layout.atRank(rank)
+            letters.append('a' + letter)
+            marks += KeySets.MARKS[rank]
+            if (extra != null && LanguageModel.letterOf(extra.first) == letter) {
+                letters.append(extra.first)
+                marks += extra.second
+            }
+        }
+        this.letters = letters.toString()
+        this.marks = marks
+    }
+
+    /** The place in the row of the letter held. */
+    private val start = letters.indexOf('a' + held)
+    private val last = letters.length - 1
+
     private val pen = look.pen
     private val paint = pen.paint
     private val colors get() = look.colors
@@ -37,17 +64,17 @@ internal class Magnifier(
     private var onMarks = false
 
     /** The mark picked, if the finger is on the marks; and the letter. */
-    val mark: String? get() = if (onMarks) KeySets.MARKS[rank] else null
-    val letter: Int get() = Layout.atRank(rank)
+    val mark: String? get() = if (onMarks) marks[rank] else null
+    val letter: Char get() = letters[rank]
 
     /** Follows the finger. */
     fun update() {
         val margin = pen.dp(12)
         val rank = if (owner.dx >= 0) {
-            start + steps(owner.dx, max(1f, view.width - margin - owner.downX), Layout.LETTERS - 1 - start)
+            start + steps(owner.dx, max(1f, view.width - margin - owner.downX), last - start)
         } else {
             start - steps(-owner.dx, max(1f, owner.downX - margin), start)
-        }.coerceIn(0, Layout.LETTERS - 1)
+        }.coerceIn(0, last)
         val onMarks = owner.dy < -height * 0.6f
         if (rank == this.rank && onMarks == this.onMarks) return
         this.rank = rank
@@ -82,14 +109,13 @@ internal class Magnifier(
         c.drawRect(0f, -height, width, 0f, paint)
         paint.color = colors.bar
         c.drawRect(0f, 0f, width, height, paint)
-        val a = if (upper) 'A' else 'a'
-        drawRow(c, -height, onMarks) { KeySets.MARKS[it] }
-        drawRow(c, 0f, !onMarks) { (a + Layout.atRank(it)).toString() }
+        drawRow(c, -height, onMarks) { marks[it] }
+        drawRow(c, 0f, !onMarks) { if (upper) letters[it].uppercase() else letters[it].toString() }
     }
 
     private fun drawRow(c: Canvas, top: Float, active: Boolean, label: (Int) -> String) {
         val slot = view.width / SLOTS.toFloat()
-        val first = rank.coerceIn(SLOTS / 2, Layout.LETTERS - 1 - SLOTS / 2) - SLOTS / 2
+        val first = rank.coerceIn(SLOTS / 2, last - SLOTS / 2) - SLOTS / 2
         paint.textSize = pen.sp(if (active) 20 else 16)
         for (s in 0 until SLOTS) {
             val x = slot * s + slot / 2f
