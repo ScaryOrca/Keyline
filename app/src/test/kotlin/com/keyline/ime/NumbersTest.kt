@@ -105,9 +105,10 @@ class NumbersTest {
         val field = stripField()
         swipe(0, 50)
         tapNumbers("12/25")
+        assertEquals("12/25", field.toString())
         swipe(-60, 0)
         assertTrue(numbers)
-        assertTrue("deleted: '$field'", field.toString().length < "12/25".length)
+        assertEquals("the number as one word", "", field.toString())
     }
 
     @Test
@@ -124,9 +125,23 @@ class NumbersTest {
 
     @Test
     fun aSwipeSlidBackDoesNothing() = bothSizes {
-        stripField()
-        swipe(0, 50, back = true)
-        assertFalse(numbers)
+        val field = stripField()
+        kb.strip("meet")
+        assertEquals("meet", field.toString())
+        val bar = kb.bar()
+        for ((dx, dy) in listOf(0 to 50, 0 to -50, 60 to 0)) {
+            swipe(dx, dy, back = true)
+            assertFalse(numbers)
+            assertFalse(kb.view.isFull)
+            assertEquals("slid back ($dx, $dy)", "meet", field.toString())
+            assertEquals("slid back ($dx, $dy)", bar, kb.bar())
+        }
+        // A swipe left deletes as soon as it is one, so sliding back is too
+        // late: the word is offered back instead.
+        swipe(-60, 0, back = true)
+        assertEquals("", field.toString())
+        assertEquals("UNDO", kb.barIcon())
+        assertEquals("meet", kb.bar()[0])
     }
 
     @Test
