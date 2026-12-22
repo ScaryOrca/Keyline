@@ -14,10 +14,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The slide between the strip's letters and numbers: numbers slide in from
- * above on a swipe down and letters from below on a swipe up, the new line
- * works at once, and with animations off in the phone's settings it just
- * swaps.
+ * The slide between the strip's letters and numbers: each swipe down slides
+ * the new line in from above, the new line works at once, and with animations
+ * off in the phone's settings it just swaps.
  */
 @RunWith(RobolectricTestRunner::class)
 class NumberSlideTest {
@@ -34,11 +33,10 @@ class NumberSlideTest {
     private val strip get() = KeylineView::class.java.getDeclaredField("strip").apply { isAccessible = true }.get(kb.view) as Strip
     private val density get() = kb.app.resources.displayMetrics.density
 
-    /** The slide under way, or null: (when it began, whether it moves down). */
-    private fun slide(): Pair<Long, Boolean>? {
+    /** When the slide under way began, or null. */
+    private fun slide(): Long? {
         val change = Strip::class.java.getDeclaredField("change").apply { isAccessible = true }.get(strip) ?: return null
-        fun field(name: String) = change.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(change)
-        return field("at") as Long to field("down") as Boolean
+        return change.javaClass.getDeclaredField("at").apply { isAccessible = true }.get(change) as Long
     }
 
     private fun stripY() = kb.view.barHeight + strip.area.centerY()
@@ -63,15 +61,15 @@ class NumberSlideTest {
     }
 
     @Test
-    fun numbersSlideDownAndLettersSlideUp() {
+    fun eachSwipeDownSlidesTheNewLineIn() {
         stripField()
         swipe(50)
         assertTrue(strip.numbers)
-        assertEquals("down", true, slide()?.second)
+        assertNotNull("numbers", slide())
         kb.idle(400) // past the slide
-        swipe(-50)
+        swipe(50)
         assertFalse(strip.numbers)
-        assertEquals("up", false, slide()?.second)
+        assertNotNull("letters", slide())
     }
 
     @Test

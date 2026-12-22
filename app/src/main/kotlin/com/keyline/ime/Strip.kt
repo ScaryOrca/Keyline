@@ -23,20 +23,20 @@ internal class Strip(private val view: View, private val look: Look, private val
     var numbers = false
         private set
 
-    /** A change between letters and numbers, sliding: when it began, and whether the line moves down. */
-    private class Change(val at: Long, val down: Boolean)
+    /** A change between letters and numbers, sliding: when it began. */
+    private class Change(val at: Long)
 
     private var change: Change? = null
 
     /**
-     * Shows numbers or letters. With [down] given, the new line slides in that way
-     * (down: from above) as the old one leaves, unless the phone has animations off.
+     * Shows numbers or letters. With [animate], the new line slides in from above
+     * as the old one leaves, unless the phone has animations off.
      */
-    fun showNumbers(on: Boolean, down: Boolean? = null) {
+    fun showNumbers(on: Boolean, animate: Boolean = false) {
         if (on == numbers) return
         numbers = on
         numbersUsed = false
-        change = if (down != null && ValueAnimator.areAnimatorsEnabled()) Change(SystemClock.uptimeMillis(), down) else null
+        change = if (animate && ValueAnimator.areAnimatorsEnabled()) Change(SystemClock.uptimeMillis()) else null
         view.invalidate()
     }
 
@@ -81,7 +81,7 @@ internal class Strip(private val view: View, private val look: Look, private val
         }
         // Quick at first, settling at the end.
         val e = 1f - (1f - t) * (1f - t) * (1f - t)
-        val d = pen.dp(SLIDE_DP) * if (change.down) 1 else -1
+        val d = pen.dp(SLIDE_DP)
         c.save()
         c.clipRect(s)
         faded(c, 1f - e, e * d) { drawLine(c, !numbers, upper, null) }

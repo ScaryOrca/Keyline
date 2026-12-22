@@ -12,8 +12,7 @@ import kotlin.math.sqrt
 
 /**
  * Lines out from where the finger went down, each ending in a circle with what
- * that swipe does: delete a word, space, the full keyboard (or, from the
- * strip's numbers, its letters), and enter if that
+ * that swipe does: delete a word, space, the full keyboard, and enter if that
  * swipe is on. Cyan runs along the line the finger is heading down, and its
  * circle swells and lights once letting go there would act. The rest stay faint.
  *
@@ -79,11 +78,10 @@ internal class SwipeGuide(private val look: Look) {
 
     /**
      * Draws the guide for [p], if it is up, on a keyboard [width] by [height].
-     * [enterLabel] is the enter swipe's label, or null if that swipe is off;
-     * [toLetters], the swipe up goes from numbers to letters.
+     * [enterLabel] is the enter swipe's label, or null if that swipe is off.
      * Returns whether it is still moving, and wants another frame.
      */
-    fun draw(c: Canvas, p: Pointer, width: Float, height: Float, enterLabel: String?, toLetters: Boolean): Boolean {
+    fun draw(c: Canvas, p: Pointer, width: Float, height: Float, enterLabel: String?): Boolean {
         val paint = pen.paint
         val state = p.guide
         val enter = enterLabel != null
@@ -145,7 +143,7 @@ internal class SwipeGuide(private val look: Look) {
             val lx = (endX[i] - p.downX) * open
             val ly = (endY[i] - p.downY) * open
             drawLine(c, p, lx, ly, r, state.run[i], a)
-            drawCircle(c, way, p.downX + lx, p.downY + ly, r, state.lit[i], a, enterLabel, toLetters)
+            drawCircle(c, way, p.downX + lx, p.downY + ly, r, state.lit[i], a, enterLabel)
         }
         return moving
     }
@@ -180,7 +178,6 @@ internal class SwipeGuide(private val look: Look) {
     /** The circle, and its icon, larger than on the keys. */
     private fun drawCircle(
         c: Canvas, way: Way, x: Float, y: Float, r: Float, lit: Float, a: Float, enterLabel: String?,
-        toLetters: Boolean,
     ) {
         val paint = pen.paint
         val stroke = pen.stroke
@@ -198,12 +195,7 @@ internal class SwipeGuide(private val look: Look) {
         when (way) {
             Way.LEFT -> icons.backspace(c, x, y)
             Way.RIGHT -> icons.space(c, x, y)
-            Way.UP -> if (toLetters) {
-                paint.textSize = pen.sp(13)
-                pen.centered(c, "abc", x, y)
-            } else {
-                icons.keyboard(c, x, y)
-            }
+            Way.UP -> icons.keyboard(c, x, y)
             Way.ENTER -> icons.enter(c, x, y, enterLabel.orEmpty())
         }
         c.restore()

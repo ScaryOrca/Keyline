@@ -12,9 +12,9 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * The strip's numbers: a swipe down on the strip swaps its letters for a line
- * of numbers, which stays for a number's worth of typing and goes back to
- * letters on space, a swipe down or up, a new field or the symbols.
- * Each test runs on the strip both as normal and compact.
+ * of numbers, a second swipe down goes back to letters, and up opens the full
+ * keyboard from either. Numbers also go back on space, a new field or the
+ * symbols. Each test runs on the strip both as normal and compact.
  */
 @RunWith(RobolectricTestRunner::class)
 class NumbersTest {
@@ -112,15 +112,14 @@ class NumbersTest {
     }
 
     @Test
-    fun aSwipeDownOrUpGoesBackToLetters() = bothSizes {
+    fun aSecondSwipeDownGoesBackToLetters() = bothSizes {
         stripField()
         swipe(0, 50)
+        assertTrue(numbers)
         swipe(0, 50)
         assertFalse("down", numbers)
         swipe(0, 50)
-        swipe(0, -50)
-        assertFalse("up", numbers)
-        assertFalse("up from numbers stays on the strip", kb.view.isFull)
+        assertTrue("down again", numbers)
     }
 
     @Test
@@ -201,5 +200,33 @@ class NumbersTest {
         swipe(0, -50)
         kb.idle(1500)
         assertTrue(kb.view.isFull)
+    }
+
+    /** Swipes down from a key of the full keyboard to go back to the strip. */
+    private fun swipeDownFromFull() {
+        kb.layOut()
+        val layout = KeylineView::class.java.getDeclaredField("layout").apply { isAccessible = true }.get(kb.view) as KeyLayout
+        val key = layout.keys.first { it.rect.centerX() < 588f }
+        val x = key.rect.centerX()
+        val y = kb.view.barHeight + key.rect.centerY()
+        kb.touch(MotionEvent.ACTION_DOWN, x, y)
+        for (k in 1..6) kb.touch(MotionEvent.ACTION_MOVE, x, y + 80 * density * k / 6)
+        kb.touch(MotionEvent.ACTION_UP, x, y + 80 * density)
+        kb.idle(1500)
+        kb.layOut()
+    }
+
+    @Test
+    fun aSwipeUpFromNumbersOpensFullAndDownReturnsToLetters() = bothSizes {
+        stripField()
+        swipe(0, 50)
+        assertTrue(numbers)
+        swipe(0, -50)
+        kb.idle(1500)
+        assertTrue("up from numbers opens the full keyboard", kb.view.isFull)
+        assertFalse("numbers are put away", numbers)
+        swipeDownFromFull()
+        assertFalse("full goes back to the strip", kb.view.isFull)
+        assertFalse("and lands on letters", numbers)
     }
 }
