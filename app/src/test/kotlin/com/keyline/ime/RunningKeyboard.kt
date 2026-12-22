@@ -111,16 +111,6 @@ internal class RunningKeyboard {
         if (ms > 0) looper.idleFor(Duration.ofMillis(ms)) else looper.idle()
     }
 
-    /** Waits for work in the background (loading words) until [done]. */
-    fun waitFor(done: () -> Boolean) {
-        repeat(1200) {
-            if (done()) return
-            Thread.sleep(25)
-            idle()
-        }
-        error("Timed out")
-    }
-
     /**
      * Robolectric never shows the keyboard's window, and the keyboard rebuilds
      * its bar on its own only while shown: it is, as far as the service knows.
@@ -291,6 +281,16 @@ internal class RunningKeyboard {
          * Forgets the app's one engine, clipboard history, shortcuts and emoji
          * tones: they belong to an earlier test's app, and its files.
          */
+        /** Waits for work in the background (loading words) until [done], failing if it never is. */
+        fun waitFor(done: () -> Boolean) {
+            repeat(1200) {
+                if (done()) return
+                Thread.sleep(25)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            error("Timed out")
+        }
+
         fun forgetAppState() {
             for (type in listOf(Engine::class.java, ClipHistory::class.java, Shortcuts::class.java, EmojiTones::class.java)) {
                 type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)

@@ -5,6 +5,7 @@ import com.keyline.engine.Layout
 import com.keyline.engine.LanguageModel
 import com.keyline.ime.RunningKeyboard.Companion.SENTENCES
 import com.keyline.ime.RunningKeyboard.Companion.TEXT
+import com.keyline.ime.RunningKeyboard.Companion.waitFor
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +43,7 @@ class SpanishTypingTest {
     }
 
     /** Waits until the language chosen has its own words loaded. */
-    private fun loaded() = kb.waitFor {
+    private fun loaded() = waitFor {
         val decoder = kb.engine.decoder
         decoder != null && decoder.languageModel.knows("también") == (kb.engine.language == Language.SPANISH)
     }
@@ -273,8 +274,8 @@ class SpanishTypingTest {
         switchTo(Language.ENGLISH)
         typeWord("blorptic")
         service.onFinishInputView(true) // closing the keyboard saves
-        kb.waitFor { File(kb.app.filesDir, "user_words_es.tsv").exists() && File(kb.app.filesDir, "user_words.tsv").exists() }
+        waitFor { File(kb.app.filesDir, "user_words_es.tsv").exists() && File(kb.app.filesDir, "user_words.tsv").exists() }
         kb.engine.resetLearning()
-        kb.waitFor { !File(kb.app.filesDir, "user_words_es.tsv").exists() && !File(kb.app.filesDir, "user_words.tsv").exists() }
+        waitFor { !File(kb.app.filesDir, "user_words_es.tsv").exists() && !File(kb.app.filesDir, "user_words.tsv").exists() }
     }
 }

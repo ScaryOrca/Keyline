@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.TextView
+import com.keyline.ime.RunningKeyboard.Companion.waitFor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -54,14 +55,7 @@ class SettingsScreensTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun loadedEngine(): Engine {
-        val engine = Engine.get(app)
-        repeat(600) {
-            if (engine.decoder != null) return engine
-            idle(25)
-        }
-        error("Timed out")
-    }
+    private fun loadedEngine(): Engine = Engine.get(app).also { engine -> waitFor { engine.decoder != null } }
 
     private fun views(v: View): List<View> =
         listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
@@ -186,10 +180,7 @@ class SettingsScreensTest {
         ctl.pause().stop()
         val typing = open(TypingActivity::class.java)
         typing.row("Español").performClick()
-        for (i in 0 until 400) {
-            if (Engine.get(app).decoder?.languageModel?.knows("también") == true) break
-            idle(25)
-        }
+        waitFor { Engine.get(app).decoder?.languageModel?.knows("también") == true }
         assertEquals(Language.SPANISH, Prefs.language(app))
         ctl.start().resume()
         settle(home)
