@@ -53,12 +53,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true // for the tests that run the keyboard
     }
 }
 
 dependencies {
     implementation("androidx.autofill:autofill:1.3.0") // how password managers are told what entries should look like
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1") // runs the keyboard in tests, without a phone
 }
 
 tasks.register("printVersion") {
