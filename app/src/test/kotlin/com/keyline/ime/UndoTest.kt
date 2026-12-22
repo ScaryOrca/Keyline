@@ -188,10 +188,14 @@ class UndoTest {
         var field = kb.field()
         kb.keys("see the dog ")
         service.onDeleteWord()
+        assertOffers("dog")
         Selection.setSelection(field.text, 3)
         kb.synced(field)
         assertOffers(null)
 
+        kb.keys("see the dog ")
+        service.onDeleteWord()
+        assertOffers("dog")
         kb.field()
         assertOffers(null)
 
