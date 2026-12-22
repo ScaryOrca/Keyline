@@ -240,11 +240,6 @@ internal class RunningKeyboard {
     /** The bar's icon (UNDO, CLIPBOARD and so on), or null. */
     fun barIcon(): String? = suggestionsField("icon")?.toString()
 
-    /** Rebuilds the bar, as the keyboard does when shown again. */
-    fun refresh() {
-        KeylineService::class.java.getDeclaredMethod("refresh").apply { isAccessible = true }.invoke(service)
-    }
-
     /** Copies [text] in another app; [sensitive] as a password manager marks its copies. */
     fun copy(text: String, sensitive: Boolean = false) {
         val clip = ClipData.newPlainText("", text)
