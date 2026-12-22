@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.View
 import com.keyline.engine.Layout
 import kotlin.math.roundToInt
@@ -217,9 +218,8 @@ internal class StripView(context: Context, palette: () -> SetupColors, font: Typ
         return margin + keys / Layout.WIDTH * (width - 2 * margin)
     }
 
-    @Suppress("DEPRECATION") // scaledDensity: near enough at these sizes
     private fun setTextSize(sp: Int) {
-        paint.textSize = sp * resources.displayMetrics.scaledDensity
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), resources.displayMetrics)
     }
 
     /** Half the font's height above the baseline: added to a middle, the baseline for it. */
