@@ -129,6 +129,7 @@ class ClipboardBarTest {
         // Android makes the keyboard again: the history is read from its file.
         kb = RunningKeyboard()
         kb.field()
+        assertEquals("still in the history, still hidden", listOf("ordinary text" to true), kb.clips().map { it.text to it.hidden })
         assertFalse("ordinary text" in kb.bar())
         kb.copy("ordinary text")
         assertEquals("copied again, offered again", listOf("ordinary text"), kb.bar())
