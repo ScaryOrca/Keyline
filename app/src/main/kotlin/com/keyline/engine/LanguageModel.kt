@@ -28,12 +28,15 @@ import kotlin.math.max
  * A word the user has forgotten ([forget]) is blocked: never suggested,
  * dictionary word or not, until the user writes it again.
  */
-class LanguageModel {
+class LanguageModel(
+    /** The letters words are typed with, and where they are. */
+    val layout: Layout = Layout.ENGLISH,
+) {
     private val words = ArrayList<String>()
 
 
     /**
-     * Every word's letters as indices 0-25, one word after another; punctuation
+     * Every word's letters as [layout] indices, one word after another; punctuation
      * such as apostrophes is skipped. Word i's are from `starts[i]` up to
      * `starts[i + 1]`. Both are replaced as words are added: don't keep them.
      */
@@ -58,6 +61,12 @@ class LanguageModel {
 
     /** The words with accents, by their letters without them in lower case: "cafe" finds "café". */
     private val accented = HashMap<String, MutableList<Int>>()
+
+    /**
+     * The words with letters of the layout's own (ñ), by their letters as plain
+     * ones in lower case: "una" finds "uña". Empty for a layout of a to z.
+     */
+    private val withOwnLetters = HashMap<String, MutableList<Int>>()
 
     /** Words whose capitals the user changed ([setForm]), with their old form. */
     private val formerForm = HashMap<Int, String>()
@@ -106,7 +115,7 @@ class LanguageModel {
             if (tab <= 0) return@forEachLine
             val w = line.substring(0, tab)
             val c = line.substring(tab + 1).trim().toLongOrNull() ?: return@forEachLine
-            if (c <= 0 || keyOf(w) == null) return@forEachLine
+            if (c <= 0 || keyOf(w, layout) == null) return@forEachLine
             counts[w] = (counts[w] ?: 0) + c
         }
         if (counts.isEmpty()) return
@@ -161,7 +170,7 @@ class LanguageModel {
         val p = find(prev)
         if (p < 0) return NO_CONTEXT
         // The corpus mostly writes "café" as "cafe": what follows the one follows the other.
-        val base = if (baseBigramMu > 0) basePairs[p] ?: basePairs[find(plain(words[p]))] else null
+        val base = if (baseBigramMu > 0) basePairs[p] ?: basePairs[find(plain(words[p], layout))] else null
         val user = bigrams[p]
         if (base == null && user == null) return NO_CONTEXT
 
@@ -262,11 +271,25 @@ class LanguageModel {
 
     /** The other words with the same letters as [word], but for their accents: "café" for "cafe", and back. */
     fun otherAccents(word: String): List<String> {
-        val letters = plain(word).lowercase()
+        val letters = plain(word, layout).lowercase()
         return (listOfNotNull(lowerIndex[letters]) + accented[letters].orEmpty())
             .filter { !isBlocked(it) && !words[it].equals(word, ignoreCase = true) }
             .sortedByDescending { logP0[it] }
             .map { words[it] }
+    }
+
+    /**
+     * [otherAccents], and the words that differ from [word] only by the layout's
+     * own letters, as "uña" from "una" and back: for the bar to offer, as they look
+     * alike. Not for choosing between them, which the key tapped does.
+     */
+    fun lookalikes(word: String): List<String> {
+        val others = otherAccents(word)
+        if (withOwnLetters.isEmpty()) return others
+        val bare = plain(word).lowercase()
+        val alike = listOfNotNull(lowerIndex[bare]) + accented[bare].orEmpty() + withOwnLetters[bare].orEmpty()
+        return (others + alike.filter { !isBlocked(it) && !words[it].equals(word, ignoreCase = true) }.sortedByDescending { logP0[it] }.map { words[it] })
+            .distinctBy { it.lowercase() }
     }
 
     /**
@@ -353,7 +376,7 @@ class LanguageModel {
      */
     fun learn(word: String, prev: String?): Boolean {
         val w = canonical(word)
-        if (keyOf(w) == null) return false
+        if (keyOf(w, layout) == null) return false
         val i = index[w] ?: add(w, 0.0)
         written += i
         blocked[i] = false // written on purpose: no longer forgotten
@@ -444,7 +467,7 @@ class LanguageModel {
             p.size == 2 && p[0] == "c" -> setForm(p[1])
             p.size == 3 && p[0] == "u" -> {
                 val n = p[2].toIntOrNull() ?: return
-                if (n <= 0 || keyOf(p[1]) == null) return
+                if (n <= 0 || keyOf(p[1], layout) == null) return
                 val w = canonical(p[1])
                 val i = index[w] ?: add(w, 0.0)
                 written += i
@@ -471,7 +494,7 @@ class LanguageModel {
             starts = starts.copyOf(capacity + 1)
         }
         words += w
-        val key = requireNotNull(keyOf(w)) { "no letters in the word" }
+        val key = requireNotNull(keyOf(w, layout)) { "no letters in the word" }
         val from = starts[i]
         if (from + key.size > letters.size) letters = letters.copyOf(max(8192, (from + key.size) * 2))
         key.copyInto(letters, from)
@@ -479,8 +502,10 @@ class LanguageModel {
         baseP[i] = p
         index[w] = i
         lowerIndex.putIfAbsent(w.lowercase(), i)
-        val plain = plain(w)
+        val plain = plain(w, layout)
         if (plain != w) accented.getOrPut(plain.lowercase()) { ArrayList(1) } += i
+        val bare = plain(w)
+        if (bare != plain) withOwnLetters.getOrPut(bare.lowercase()) { ArrayList(1) } += i
         return i
     }
 
@@ -533,34 +558,38 @@ class LanguageModel {
 
         private val NO_CONTEXT = Context(emptyMap(), 0.0)
 
-        /** The plain letter of [c], index 0-25: its own, or the one it has an accent on. -1 if none. */
-        fun letterOf(c: Char): Int {
-            if (c < '\u0080') return Layout.index(c)
+        /**
+         * The letter of [c] on [layout], as an index: its own, or the plain one it has
+         * an accent on. A letter of the layout's own, as ñ in Spanish, is itself. -1 if none.
+         */
+        fun letterOf(c: Char, layout: Layout = Layout.ENGLISH): Int {
+            if (c < '\u0080' || layout.isOwnLetter(c)) return layout.index(c)
             if (!c.isLetter()) return -1
             val joined = JOINED.indexOf(c.lowercaseChar())
-            if (joined >= 0) return Layout.index(JOINED_KEYS[joined])
-            return Layout.index(Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0])
+            if (joined >= 0) return layout.index(JOINED_KEYS[joined])
+            return layout.index(Normalizer.normalize(c.toString(), Normalizer.Form.NFD)[0])
         }
 
-        /** [w] with its letters' accents off: "Café" as "Cafe". */
-        fun plain(w: String): String {
+        /** [w] with its letters' accents off: "Café" as "Cafe". The layout's own letters stay, as ñ in Spanish. */
+        fun plain(w: String, layout: Layout = Layout.ENGLISH): String {
             if (w.all { it < '\u0080' }) return w
             return String(CharArray(w.length) {
-                val l = if (w[it] < '\u0080') -1 else letterOf(w[it])
-                if (l < 0) w[it] else if (w[it].isUpperCase()) 'A' + l else 'a' + l
+                val c = w[it]
+                val l = if (c < '\u0080' || layout.isOwnLetter(c)) -1 else letterOf(c, layout)
+                if (l < 0) c else if (c.isUpperCase()) layout.char(l).uppercaseChar() else layout.char(l)
             })
         }
 
         /**
-         * A word's letters as indices 0-25, without their accents; null if it has
+         * A word's letters as [layout] indices, without their accents; null if it has
          * none, or has one that isn't on the keys (Greek, say).
          */
-        fun keyOf(w: String?): ByteArray? {
+        fun keyOf(w: String?, layout: Layout = Layout.ENGLISH): ByteArray? {
             if (w == null) return null
             val k = ByteArray(w.length)
             var n = 0
             for (c in w) {
-                val l = letterOf(c)
+                val l = letterOf(c, layout)
                 if (l >= 0) k[n++] = l.toByte() else if (c.isLetter()) return null
             }
             return if (n == 0) null else k.copyOf(n)

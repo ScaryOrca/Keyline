@@ -81,7 +81,7 @@ class RandomTypingTest {
                                 when {
                                     full -> service.onKeyLetter(letter)
                                     random.nextInt(12) == 0 -> service.onExactLetter(letter)
-                                    else -> service.onLetterTap(Layout.x(letter - 'a') + (random.nextGaussian() * 0.35).toFloat())
+                                    else -> service.onLetterTap(Layout.ENGLISH.x(letter - 'a') + (random.nextGaussian() * 0.35).toFloat())
                                 }
                             }
                             else -> service.onText(c.toString())

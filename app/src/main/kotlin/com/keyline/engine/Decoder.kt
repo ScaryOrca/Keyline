@@ -36,6 +36,15 @@ class Decoder(
     /** Log cost of a missed space; negative infinity turns splitting off. */
     var splitPenalty = DEFAULT_SPLIT_PENALTY
 
+    /**
+     * Log cost of a letter added to a layout (ñ) typed as the plain one it looks like
+     * (n), as on a keyboard without it; negative infinity reads only its own key.
+     */
+    var plainPenalty = DEFAULT_PLAIN_PENALTY
+
+    /** Log likelihoods of pressing each key of the full keyboard meaning each letter: see [nearKeys]. */
+    private val near = nearKeys(languageModel.layout)
+
     /** Which words follow the one before; all false between calls. */
     private var isSeen = BooleanArray(0)
 
@@ -57,25 +66,25 @@ class Decoder(
 
         companion object {
             /** A key pressed on the full keyboard, which may have been a neighbor. */
-            fun key(letter: Int) = Tap(Layout.x(letter), letter, near = true)
+            fun key(letter: Int, layout: Layout) = Tap(layout.x(letter), letter, near = true)
 
             /** A letter of a word from the full keyboard's keys, plain or with an accent; null for other characters. */
-            fun key(c: Char): Tap? {
-                val letter = LanguageModel.letterOf(c)
+            fun key(c: Char, layout: Layout): Tap? {
+                val letter = LanguageModel.letterOf(c, layout)
                 if (letter < 0) return null
-                val accent = c.lowercaseChar().takeIf { Layout.index(it) < 0 }
-                return Tap(Layout.x(letter), letter, near = true, accent)
+                val accent = c.lowercaseChar().takeIf { layout.index(it) < 0 }
+                return Tap(layout.x(letter), letter, near = true, accent)
             }
 
             fun at(x: Float) = Tap(x, -1, near = false)
 
-            fun exactly(letter: Int) = Tap(Layout.x(letter), letter, near = false)
+            fun exactly(letter: Int, layout: Layout) = Tap(layout.x(letter), letter, near = false)
 
-            /** A letter picked exactly, plain or with an accent (ñ); null for other characters. */
-            fun exactly(c: Char): Tap? {
-                val letter = LanguageModel.letterOf(c)
+            /** A letter picked exactly, plain or with an accent (é); null for other characters. */
+            fun exactly(c: Char, layout: Layout): Tap? {
+                val letter = LanguageModel.letterOf(c, layout)
                 if (letter < 0) return null
-                return Tap(Layout.x(letter), letter, near = false, c.lowercaseChar().takeIf { Layout.index(it) < 0 })
+                return Tap(layout.x(letter), letter, near = false, c.lowercaseChar().takeIf { layout.index(it) < 0 })
             }
         }
     }
@@ -110,12 +119,37 @@ class Decoder(
         }
     }
 
+    /**
+     * What space should type instead of the letters pressed, for autocorrect on the
+     * full keyboard: the best whole word, if the letters aren't a word themselves
+     * and it's likelier than them as typed. A word of exactly those letters, but for
+     * an apostrophe or accents ("im" for "I'm"), comes before any other. Accents typed
+     * are never taken off. Null to keep the letters.
+     */
+    fun autocorrection(r: Result): Candidate? {
+        val layout = languageModel.layout
+        // No literal candidate means the letters are a word: keep them.
+        val literal = r.words.firstOrNull { it.kind == Kind.LITERAL } ?: return null
+        val letters = LanguageModel.plain(r.literal, layout)
+        val accents = r.literal.filter { layout.index(it) < 0 }
+        val words = r.words.filter { c ->
+            (c.kind == Kind.WORD || c.kind == Kind.SPLIT) && accents.all { it in c.word.lowercase() }
+        }
+        val word = words.firstOrNull {
+            it.kind == Kind.WORD && LanguageModel.plain(it.word, layout).replace("'", "").equals(letters, true)
+        } ?: words.firstOrNull() ?: return null
+        if (literal.word != r.literal) return null
+        if (r.literal.length < 2) return null // "u" or "x" is meant as typed
+        return word.takeIf { it.score > literal.score }
+    }
+
     fun decode(taps: List<Tap>, prevWord: String?, maxWords: Int, maxCompletions: Int): Result {
         val n = taps.size
         if (n == 0) return Result.EMPTY
         val lm = languageModel
+        val layout = lm.layout
 
-        val table = Array(n) { FloatArray(Layout.LETTERS) }
+        val table = Array(n) { FloatArray(layout.size) }
         val literal = StringBuilder(n)
         // All from the full keyboard's keys: swaps and a missed last letter too.
         val keys = taps.all { it.near }
@@ -132,16 +166,19 @@ class Decoder(
             val t = taps[i]
             val row = table[i]
             when {
-                t.near && t.accent == null -> NEAR[t.exact].copyInto(row)
+                t.near && t.accent == null -> near[t.exact].copyInto(row)
                 t.isExact -> {
                     row.fill(EXACT_MISS)
                     row[t.exact] = 0f
                 }
-                else -> touchModel.logLikelihoods(t.x, row)
+                else -> touchModel.logLikelihoods(t.x, layout, row)
+            }
+            if (!t.isExact || t.near && t.accent == null) {
+                for (l in 26 until layout.size) row[l] = max(row[l], row[layout.plainOf(l)] + plainPenalty.toFloat())
             }
             var best = 0
-            for (l in 1 until Layout.LETTERS) if (row[l] > row[best]) best = l
-            literal.append(t.accent ?: ('a' + best))
+            for (l in 1 until layout.size) if (row[l] > row[best]) best = l
+            literal.append(t.accent ?: layout.char(best))
             literalScore += row[best]
             upTo[i + 1] = upTo[i] + row[best]
             droppable[i] = !t.isExact || (t.near && t.accent == null) // a letter picked on purpose is never a slip
@@ -327,6 +364,9 @@ class Decoder(
         /** Fewest taps for trying two words in one (a missed space). */
         private const val MIN_TAPS_FOR_SPLIT = 4
 
+        /** Default log cost of typing an added letter as its plain one: see [plainPenalty]. */
+        const val DEFAULT_PLAIN_PENALTY = -3.0
+
         /** Default log cost of a missed space. */
         const val DEFAULT_SPLIT_PENALTY = -4.0
 
@@ -347,52 +387,30 @@ class Decoder(
         private const val KEY_EDIT = -4.5
         private const val KEY_SWAP = -3.5
 
+        /** How far in each row of the full keyboard starts, in keys. */
+        private val INDENTS = floatArrayOf(0f, 0.5f, 1.5f)
+
         /**
          * Log likelihood of pressing key `[i]` when meaning letter `[j]`, on the full
-         * keyboard's QWERTY grid: falling off with the square of the distance in keys,
-         * so a neighbor costs about 3 and two keys away about 12.
+         * keyboard's grid of [layout]'s keys: falling off with the square of the distance
+         * in keys, so a neighbor costs about 3 and two keys away about 12.
          */
-        private val NEAR: Array<FloatArray> = run {
-            val kx = FloatArray(Layout.LETTERS)
-            val ky = FloatArray(Layout.LETTERS)
-            val rows = listOf("qwertyuiop" to 0f, "asdfghjkl" to 0.5f, "zxcvbnm" to 1.5f)
-            for ((r, row) in rows.withIndex()) {
-                val (letters, indent) = row
+        private fun nearKeys(layout: Layout): Array<FloatArray> {
+            val kx = FloatArray(layout.size)
+            val ky = FloatArray(layout.size)
+            for ((r, letters) in layout.rows.withIndex()) {
                 for ((i, c) in letters.withIndex()) {
-                    kx[c - 'a'] = indent + i
-                    ky[c - 'a'] = r.toFloat()
+                    kx[layout.index(c)] = INDENTS[r] + i
+                    ky[layout.index(c)] = r.toFloat()
                 }
             }
-            Array(Layout.LETTERS) { i ->
-                FloatArray(Layout.LETTERS) { j ->
+            return Array(layout.size) { i ->
+                FloatArray(layout.size) { j ->
                     val dx = kx[i] - kx[j]
                     val dy = ky[i] - ky[j]
                     max(EXACT_MISS, -(dx * dx + dy * dy) / (2 * KEY_SIGMA * KEY_SIGMA))
                 }
             }
-        }
-
-        /**
-         * What space should type instead of the letters pressed, for autocorrect on the
-         * full keyboard: the best whole word, if the letters aren't a word themselves
-         * and it's likelier than them as typed. A word of exactly those letters, but for
-         * an apostrophe or accents ("im" for "I'm"), comes before any other. Accents typed
-         * are never taken off. Null to keep the letters.
-         */
-        fun autocorrection(r: Result): Candidate? {
-            // No literal candidate means the letters are a word: keep them.
-            val literal = r.words.firstOrNull { it.kind == Kind.LITERAL } ?: return null
-            val letters = LanguageModel.plain(r.literal)
-            val accents = r.literal.filter { Layout.index(it) < 0 }
-            val words = r.words.filter { c ->
-                (c.kind == Kind.WORD || c.kind == Kind.SPLIT) && accents.all { it in c.word.lowercase() }
-            }
-            val word = words.firstOrNull {
-                it.kind == Kind.WORD && LanguageModel.plain(it.word).replace("'", "").equals(letters, true)
-            } ?: words.firstOrNull() ?: return null
-            if (literal.word != r.literal) return null
-            if (r.literal.length < 2) return null // "u" or "x" is meant as typed
-            return word.takeIf { it.score > literal.score }
         }
 
         /** Where a candidate with [score] goes in a best-first list: after its equals. */

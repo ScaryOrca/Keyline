@@ -33,9 +33,9 @@ class DecoderTest {
     private fun letters(word: String): List<Int> = LanguageModel.keyOf(word)!!.map { it.toInt() }
 
     /** Taps on the center of each letter of [word], offset by [shift] key widths. */
-    private fun taps(word: String, shift: Float = 0f): List<Tap> = letters(word).map { Tap.at(Layout.x(it) + shift) }
+    private fun taps(word: String, shift: Float = 0f): List<Tap> = letters(word).map { Tap.at(Layout.ENGLISH.x(it) + shift) }
 
-    private fun exactly(word: String): List<Tap> = letters(word).map(Tap::exactly)
+    private fun exactly(word: String): List<Tap> = letters(word).map { Tap.exactly(it, Layout.ENGLISH) }
 
     private fun decode(taps: List<Tap>, prev: String? = null) = decoder.decode(taps, prev, 3, 2)
 
@@ -46,8 +46,8 @@ class DecoderTest {
 
     /** What autocorrect makes of [typed] on the full keyboard. */
     private fun corrected(typed: String): String {
-        val result = decoder.decode(letters(typed).map(Tap::key), null, 6, 4)
-        return Decoder.autocorrection(result)?.word ?: typed
+        val result = decoder.decode(letters(typed).map { Tap.key(it, Layout.ENGLISH) }, null, 6, 4)
+        return decoder.autocorrection(result)?.word ?: typed
     }
 
     @Test
@@ -109,7 +109,7 @@ class DecoderTest {
 
     @Test
     fun layoutKeepsQwertyOrder() {
-        val order = (0 until Layout.LETTERS).joinToString("") { ('a' + Layout.atRank(it)).toString() }
+        val order = (0 until Layout.ENGLISH.size).joinToString("") { Layout.ENGLISH.char(Layout.ENGLISH.atRank(it)).toString() }
         assertEquals("qazwsxedcrfvtgbyhnujmikolp", order)
     }
 
@@ -183,10 +183,10 @@ class DecoderTest {
         val taps = taps("hello", shift)
         assertNotEquals("hello", decode(taps).literal)
         repeat(1500) {
-            val letter = it % Layout.LETTERS
-            touch.observe(Layout.x(letter) + shift, letter)
+            val letter = it % Layout.ENGLISH.size
+            touch.observe(Layout.ENGLISH.x(letter) + shift, letter, Layout.ENGLISH)
         }
-        assertEquals(shift, touch.mean(0) - Layout.x(0), 0.05f)
+        assertEquals(shift, touch.mean(0, Layout.ENGLISH) - Layout.ENGLISH.x(0), 0.05f)
         // Learned: the same taps are those letters.
         assertEquals("hello", decode(taps).literal)
         assertEquals("hello", best(taps))
@@ -199,10 +199,26 @@ class DecoderTest {
         assertTrue("keyline" in loaded)
         assertEquals(2, loaded.followerTotal(loaded.find("use")))
 
-        touch.observe(Layout.x(0) + 0.3f, 0)
+        touch.observe(Layout.ENGLISH.x(0) + 0.3f, 0, Layout.ENGLISH)
         val copy = TouchModel().apply { deserialize(touch.serialize()) }
-        assertEquals(touch.mean(0), copy.mean(0), 1e-4f)
+        assertEquals(touch.mean(0, Layout.ENGLISH), copy.mean(0, Layout.ENGLISH), 1e-4f)
         assertEquals(touch.sigma, copy.sigma, 1e-4f)
+    }
+
+    @Test
+    fun touchModelKeepsÑAndReadsOldFiles() {
+        val ñ = Layout.SPANISH.index('ñ')
+        touch.observe(Layout.SPANISH.x(ñ) - 0.2f, ñ, Layout.SPANISH)
+        touch.observe(Layout.ENGLISH.x(0) + 0.3f, 0, Layout.ENGLISH)
+        val saved = touch.serialize()
+        assertEquals(2 + 1 + Layout.MAX_LETTERS, saved.split(' ').size)
+        val copy = TouchModel().apply { deserialize(saved) }
+        assertEquals(touch.mean(ñ, Layout.SPANISH), copy.mean(ñ, Layout.SPANISH), 1e-4f)
+        // Saved before ñ: 26 biases, all kept, and ñ's none.
+        val old = TouchModel().apply { deserialize(saved.split(' ').dropLast(1).joinToString(" ")) }
+        assertEquals(touch.mean(0, Layout.ENGLISH), old.mean(0, Layout.ENGLISH), 1e-4f)
+        assertEquals(old.sigma, copy.sigma, 1e-4f)
+        assertEquals(Layout.SPANISH.x(ñ), old.mean(ñ, Layout.SPANISH), 1e-4f)
     }
 
     @Test
@@ -259,7 +275,7 @@ class DecoderTest {
     @Test
     fun stripPrefersAWordToItsNearestLetters() {
         assertEquals("keyboard", best(taps("leyyiwfe")))
-        repeat(40) { for (l in 0 until Layout.LETTERS) touch.observe(Layout.x(l), l) }
+        repeat(40) { for (l in 0 until Layout.ENGLISH.size) touch.observe(Layout.ENGLISH.x(l), l, Layout.ENGLISH) }
         assertEquals("keyboard", best(taps("keuboard")))
         assertEquals("yesterday", best(taps("yesterdsu")))
         assertNotEquals("leyyiwfe", best(taps("leyyiwfe")))
@@ -318,8 +334,8 @@ class DecoderTest {
         loadPairs()
         for (prev in listOf(null, "and", "that", "if", "what", "when", "but", "think")) {
             for (w in listOf("I'm", "you'd", "can't", "what's", "don't")) {
-                val keys = letters(w).map(Tap::key)
-                assertEquals("after $prev", w, Decoder.autocorrection(decoder.decode(keys, prev, 6, 4))?.word)
+                val keys = letters(w).map { Tap.key(it, Layout.ENGLISH) }
+                assertEquals("after $prev", w, decoder.autocorrection(decoder.decode(keys, prev, 6, 4))?.word)
             }
         }
     }
@@ -391,9 +407,9 @@ class DecoderTest {
     @Test
     fun accentsTypedAreKept() {
         fun fixed(typed: String): String {
-            val result = decoder.decode(typed.mapNotNull(Tap::key), null, 6, 4)
+            val result = decoder.decode(typed.mapNotNull { Tap.key(it, Layout.ENGLISH) }, null, 6, 4)
             assertEquals(typed, result.literal)
-            return Decoder.autocorrection(result)?.word ?: typed
+            return decoder.autocorrection(result)?.word ?: typed
         }
         for (word in listOf("café", "thé", "ñandu", "muñequita")) assertEquals(word, fixed(word))
         assertEquals("jalapeño", fixed("jalspeño"))

@@ -15,7 +15,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
-import com.keyline.engine.Layout
 import java.time.Duration
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
@@ -195,7 +194,7 @@ internal class RunningKeyboard {
                 }
                 '<' -> service.onBackspace()
                 '_' -> service.onSpace()
-                else -> if (view.isFull) service.onKeyLetter(c) else service.onLetterTap(Layout.x(c - 'a'))
+                else -> if (view.isFull) service.onKeyLetter(c) else service.onLetterTap(engine.language.layout.let { it.x(it.index(c)) })
             }
             i++
         }
@@ -205,7 +204,8 @@ internal class RunningKeyboard {
 
     /** Taps [word]'s letters on the strip, each [off] keys right of center. */
     fun strip(word: String, off: Float = 0f) {
-        for (c in word) service.onLetterTap(Layout.x(c - 'a') + off)
+        val layout = engine.language.layout
+        for (c in word) service.onLetterTap(layout.x(layout.index(c)) + off)
     }
 
     /** Tells the keyboard where [field]'s cursor is now, as the app would. */

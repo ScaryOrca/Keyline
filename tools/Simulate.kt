@@ -29,9 +29,59 @@ import kotlin.math.min
  *
  * With a merge rate, that share of words is typed together with the next one,
  * as if the space between them were missed; the target is then "first second".
+ *
+ * Options, anywhere: --layout=en (default), es (ñ at the far right, as Spanish
+ * keyboards have it right of l) or es-after-n (ñ right after n); --plain=N, the
+ * cost of ñ typed as n, or off. For Spanish, words with ñ, and words with a twin
+ * that differs only by n and ñ ("una", "uña"), are also scored on their own.
+ *
+ *        ./gradlew -q simulate --args="app/src/main/assets/es/words.txt --sentences held_out_es.txt app/src/main/assets/es/bigrams.txt --layout=es"
  */
-fun main(args: Array<String>) {
+fun main(arguments: Array<String>) {
+    val options = arguments.filter { it.startsWith("--") && '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+    val args = arguments.filterNot { it.startsWith("--") && '=' in it }.toTypedArray()
+    layout = when (options["--layout"] ?: "en") {
+        "en" -> Layout.ENGLISH
+        "es" -> Layout.SPANISH
+        "es-after-n" -> Layout.SPANISH.let { es ->
+            val order = (0 until es.size).map { es.char(es.atRank(it)) }.filter { it != 'ñ' }.joinToString("")
+            es.withOrder(order.replace("n", "nñ"))
+        }
+        else -> error("no layout ${options["--layout"]}")
+    }
+    plainCost = options["--plain"]?.let(::penaltyOf) ?: Decoder.DEFAULT_PLAIN_PENALTY
     if (args.getOrNull(1) == "--sentences") typeSentences(args) else typeWords(args)
+}
+
+/** The strip typed on, and the cost of ñ typed as n: from the options. */
+private lateinit var layout: Layout
+private var plainCost = Decoder.DEFAULT_PLAIN_PENALTY
+
+/** Right and offered counts for a kind of word. */
+private class Score {
+    var words = 0
+    var top1 = 0
+    var top3 = 0
+
+    fun add(result: Decoder.Result, word: String) {
+        words++
+        if (result.best()?.word == word) top1++
+        if (result.offers(word)) top3++
+    }
+
+    override fun toString() = "%d words top1=%.1f%% top3=%.1f%%".format(words, percent(top1, words), percent(top3, words))
+}
+
+/** Whether [word] has ñ, and whether it has a twin that differs only by n and ñ. */
+private fun hasÑ(word: String) = 'ñ' in word
+
+private fun hasTwin(word: String, lm: LanguageModel): Boolean {
+    if ('n' !in word && 'ñ' !in word) return false
+    val swapped = word.map { if (it == 'n') 'ñ' else if (it == 'ñ') 'n' else it }.joinToString("")
+    // Any one n or ñ swapped: enough to find "una" and "uña".
+    return word.indices.any { i ->
+        (word[i] == 'n' || word[i] == 'ñ') && lm.find(word.substring(0, i) + swapped[i] + word.substring(i + 1)) >= 0
+    }
 }
 
 private fun typeWords(args: Array<String>) {
@@ -44,13 +94,16 @@ private fun typeWords(args: Array<String>) {
 
     val lm = dictionary(args[0])
     val touch = TouchModel()
-    val decoder = Decoder(lm, touch).apply { editPenalty = penaltyOf(penalty) }
+    val decoder = Decoder(lm, touch).apply {
+        editPenalty = penaltyOf(penalty)
+        plainPenalty = plainCost
+    }
     val typist = Typist(Random(42), sigma, shift)
     val pick = commonWords(lm, typist.random)
 
     // Optional warm-up: the user accepts words, and the touch model learns from them.
     repeat(adapt) {
-        for (letter in lettersOf(pick())) touch.observe(typist.aimAt(letter), letter)
+        for (letter in lettersOf(pick())) touch.observe(typist.aimAt(letter), letter, layout)
     }
 
     var top1 = 0
@@ -88,7 +141,12 @@ private fun typeSentences(args: Array<String>) {
     val lm = dictionary(args[0])
     if (pairs != "none") File(pairs).reader().use(lm::loadBigrams)
     if (mu != null) lm.baseBigramMu = mu.toDouble()
-    val decoder = Decoder(lm, TouchModel()).apply { splitPenalty = penaltyOf(penalty) }
+    val decoder = Decoder(lm, TouchModel()).apply {
+        splitPenalty = penaltyOf(penalty)
+        plainPenalty = plainCost
+    }
+    val withÑ = Score()
+    val twins = Score()
     val typist = Typist(Random(7), sigma = 0.4f, shift = 0f)
 
     var words = 0
@@ -114,6 +172,8 @@ private fun typeSentences(args: Array<String>) {
             if (word in lm.predict(prev, 3)) predicted++
         }
         val result = decoder.decode(typist.type(lettersOf(word)), prev, 3, 2)
+        if (hasÑ(word)) withÑ.add(result, word)
+        if (hasTwin(word, lm)) twins.add(result, word)
         words++
         if (result.best()?.word == word) top1++ else if (result.best()?.kind == Kind.SPLIT) falseSplits++
         if (result.offers(word)) top3++
@@ -143,9 +203,10 @@ private fun typeSentences(args: Array<String>) {
             "wrongly split=%.2f%%  ".format(percent(falseSplits, words)) +
             "merged=%d fixed=%.1f%%".format(merged, percent(mergedRight, merged)),
     )
+    if (withÑ.words > 0) println("  with ñ: $withÑ\n  with an n/ñ twin: $twins")
 }
 
-private val TOKEN = Regex("[a-z]+(?:'[a-z]+)*")
+private val TOKEN = Regex("\\p{L}+(?:'\\p{L}+)*")
 
 /** A sentence's words as the dictionary has them; null for one it doesn't, or the corpus's stock names. */
 private fun wordsOf(line: String, lm: LanguageModel): List<String?> =
@@ -158,7 +219,7 @@ private fun wordsOf(line: String, lm: LanguageModel): List<String?> =
 /** Taps letters with noise of [sigma] key widths, [shift] to one side of where they are. */
 private class Typist(val random: Random, private val sigma: Float, private val shift: Float) {
     fun aimAt(letter: Int, noise: Float = sigma): Float =
-        (Layout.x(letter) + shift + random.nextGaussian().toFloat() * noise).coerceIn(0f, Layout.WIDTH)
+        (layout.x(letter) + shift + random.nextGaussian().toFloat() * noise).coerceIn(0f, Layout.WIDTH)
 
     fun type(letters: List<Int>): List<Tap> = letters.map { Tap.at(aimAt(it)) }
 
@@ -186,9 +247,9 @@ private fun commonWords(lm: LanguageModel, random: Random): () -> String {
     }
 }
 
-private fun dictionary(path: String) = LanguageModel().apply { File(path).reader().use(::loadBase) }
+private fun dictionary(path: String) = LanguageModel(layout).apply { File(path).reader().use(::loadBase) }
 
-private fun lettersOf(word: String): List<Int> = LanguageModel.keyOf(word).orEmpty().map { it.toInt() }
+private fun lettersOf(word: String): List<Int> = LanguageModel.keyOf(word, layout).orEmpty().map { it.toInt() }
 
 private fun ByteArray?.orEmpty() = this ?: ByteArray(0)
 

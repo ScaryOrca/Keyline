@@ -22,7 +22,6 @@ import android.view.inputmethod.InputMethodManager
 import com.keyline.R
 import com.keyline.engine.Decoder
 import com.keyline.engine.LanguageModel
-import com.keyline.engine.Layout
 import com.keyline.ime.Suggestion.Kind
 import kotlin.concurrent.thread
 
@@ -136,6 +135,9 @@ class KeylineService :
     private var newCopy: Copy? = null
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** The letters of the language typed, and where they are on the strip. */
+    private val layout get() = engine.language.layout
     /** The copy's minute is up: no longer offered, nor kept. */
     private val clipExpiry = Runnable { dropCopy() }
 
@@ -197,8 +199,7 @@ class KeylineService :
             }
             Prefs.HEIGHT -> remakeView()
             Prefs.LANGUAGE -> {
-                view.letterRows = Prefs.language(this).letterRows
-                view.pickerExtra = Prefs.language(this).pickerExtra
+                view.language = Prefs.language(this)
                 // After the engine has heard of it too, and loaded the language's words.
                 handler.post { engine.whenReady { if (isInputViewShown) refresh() } }
             }
@@ -215,8 +216,7 @@ class KeylineService :
         v.numberRow = Prefs.numberRow(this)
         v.hideComma = Prefs.hideComma(this)
         v.cleanLinks = Prefs.cleanLinks(this)
-        v.letterRows = Prefs.language(this).letterRows
-        v.pickerExtra = Prefs.language(this).pickerExtra
+        v.language = Prefs.language(this)
         v.clipHistory = clipHistory
         styleNavigationBar(v)
         return KeyboardFrame(v).also {
@@ -395,7 +395,7 @@ class KeylineService :
         val after = ic.getTextAfterCursor(1, 0)
         if (!after.isNullOrEmpty() && isWordChar(after[0])) return // mid-word
         val word = before.takeLastWhile(::isWordChar).trimStart('\'')
-        val key = LanguageModel.keyOf(word) ?: return
+        val key = LanguageModel.keyOf(word, layout) ?: return
         if (key.size > Decoder.MAX_TAPS || cursor < word.length) return
 
         val old = tapHistory[word.lowercase()]
@@ -408,8 +408,8 @@ class KeylineService :
             },
         ).apply {
             rebuilt = old == null || old.size != key.size
-            taps += if (old != null && !rebuilt) old else key.map { Decoder.Tap.at(Layout.x(it.toInt())) }
-            word.filter { LanguageModel.letterOf(it) >= 0 }.mapTo(capitals) { it.isUpperCase() }
+            taps += if (old != null && !rebuilt) old else key.map { Decoder.Tap.at(layout.x(it.toInt())) }
+            word.filter { LanguageModel.letterOf(it, layout) >= 0 }.mapTo(capitals) { it.isUpperCase() }
             apostrophes += apostrophesOf(word)
             // Lower case if that loses nothing; "GitHub" stays as it is.
             resumed = if (shift == Shift.ONCE && !hasInnerCapitals(capitals)) word.lowercase() else word
@@ -567,7 +567,7 @@ class KeylineService :
 
     override fun onExactLetter(letter: Char) {
         noteOwnEdit()
-        addTap(Decoder.Tap.exactly(letter) ?: return)
+        addTap(Decoder.Tap.exactly(letter, layout) ?: return)
     }
 
     private fun addTap(tap: Decoder.Tap) {
@@ -599,8 +599,8 @@ class KeylineService :
      */
     override fun onKeyLetter(letter: Char) {
         noteOwnEdit()
-        // A letter of the language's own, as ñ, is typed as if picked by holding its plain key.
-        val tap = if (letter in 'a'..'z') Decoder.Tap.key(letter - 'a') else Decoder.Tap.key(letter) ?: return
+        // An accented letter is typed as if picked by holding its plain key.
+        val tap = Decoder.Tap.key(letter, layout) ?: return
         typeOnKeys(tap, letter)
     }
 
@@ -624,7 +624,7 @@ class KeylineService :
     private fun resumeOnKeys() {
         val word = typing.resumed ?: return
         typing.taps.clear()
-        word.mapNotNullTo(typing.taps) { Decoder.Tap.key(it) }
+        word.mapNotNullTo(typing.taps) { Decoder.Tap.key(it, layout) }
         typing.rebuilt = true
     }
 
@@ -686,7 +686,7 @@ class KeylineService :
         val ic = currentInputConnection ?: return
         if (text == "'" && addApostrophe()) return
         // An accented letter, from holding a key: in the word like any other.
-        val accented = text.singleOrNull()?.takeIf { view?.isFull == true }?.let { Decoder.Tap.key(it) }
+        val accented = text.singleOrNull()?.takeIf { view?.isFull == true }?.let { Decoder.Tap.key(it, layout) }
         if (accented?.accent != null) {
             typeOnKeys(accented, text[0])
             return
@@ -1085,7 +1085,7 @@ class KeylineService :
         val decoder = engine.decoder
         if (decoder == null) {
             // Still loading: the nearest letters.
-            val letters = typing.taps.map { 'a' + if (it.isExact) it.exact else Layout.nearest(it.x) }
+            val letters = typing.taps.map { layout.char(if (it.isExact) it.exact else layout.nearest(it.x)) }
             return Suggestions(listOf(Suggestion(letters.joinToString(""), Kind.WORD)), boxed = 0)
         }
         val asking = if (typing.asking) engine.language.questionWords else emptySet()
@@ -1095,8 +1095,8 @@ class KeylineService :
     /** The shortcut the word being typed spells, to offer. */
     private fun shortcutTyped(): Suggestion? {
         if (field.isPassword || typing.apostrophes.isNotEmpty() || shortcuts.items.isEmpty()) return null
-        val touch = engine.decoder?.touchModel ?: return null
-        return shortcuts.spelled(typing.taps, touch)?.let { offer(it, null, capital = typing.shift != Shift.OFF) }
+        val decoder = engine.decoder ?: return null
+        return shortcuts.spelled(typing.taps, decoder.touchModel, decoder.languageModel.layout)?.let { offer(it, null, capital = typing.shift != Shift.OFF) }
     }
 
     /** The shortcut before the cursor, for one with marks or digits in it: "@@". */
@@ -1232,10 +1232,11 @@ class KeylineService :
         if (typing.capitalizedByUser && typing.shift == Shift.ONCE && ' ' !in name && name == name.lowercase()) {
             decoder.languageModel.setForm(applyCase(name, Shift.ONCE))
         }
-        val key = LanguageModel.keyOf(word)
+        val layout = decoder.languageModel.layout
+        val key = LanguageModel.keyOf(word, layout)
         if (key != null && key.size == typing.taps.size && !typing.rebuilt) {
             for ((tap, letter) in typing.taps.zip(key.asIterable())) {
-                if (!tap.isExact) decoder.touchModel.observe(tap.x, letter.toInt())
+                if (!tap.isExact) decoder.touchModel.observe(tap.x, letter.toInt(), layout)
             }
         }
         engine.noteChange()

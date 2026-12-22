@@ -1,7 +1,6 @@
 package com.keyline.ime
 
 import android.view.MotionEvent
-import com.keyline.engine.Layout
 import com.keyline.engine.LanguageModel
 import com.keyline.ime.RunningKeyboard.Companion.SENTENCES
 import com.keyline.ime.RunningKeyboard.Companion.TEXT
@@ -50,7 +49,8 @@ class SpanishTypingTest {
 
     /** Taps [word]'s letters on the strip, ñ and accents on their plain keys. */
     private fun strip(word: String) {
-        for (c in word) service.onLetterTap(Layout.x(LanguageModel.letterOf(c)))
+        val layout = kb.engine.language.layout
+        for (c in word) service.onLetterTap(layout.x(LanguageModel.letterOf(c, layout)))
     }
 
     /** Says [text] on the strip: words tapped, _ for space, marks typed as themselves. */
@@ -166,7 +166,28 @@ class SpanishTypingTest {
     }
 
     @Test
-    fun theStripTypesEnyeOnN() {
+    fun theStripHasEnyeAtItsFarEnd() {
+        val field = kb.field(TEXT, full = false)
+        val layout = kb.engine.language.layout
+        assertEquals(27, layout.size)
+        assertEquals("right of l, as on the keyboard", 'ñ', layout.char(layout.atRank(26)))
+        strip("mañana")
+        service.onSpace()
+        assertEquals("mañana ", field.toString())
+    }
+
+    @Test
+    fun theBarOffersTheWordWithEnyeOrWithout() {
+        kb.field(TEXT, full = false)
+        strip("una")
+        assertTrue(kb.bar().toString(), "uña" in kb.bar())
+        service.onSpace()
+        strip("uña")
+        assertTrue(kb.bar().toString(), "uña" in kb.bar() && "una" in kb.bar())
+    }
+
+    @Test
+    fun theStripStillTypesEnyeOnN() {
         val field = kb.field(TEXT, full = false)
         strip("manana")
         service.onSpace()
@@ -180,7 +201,7 @@ class SpanishTypingTest {
     private fun slide(letter: Char, steps: Int, up: Boolean = false) {
         val strip = KeylineView::class.java.getDeclaredField("strip").apply { isAccessible = true }.get(kb.view) as Strip
         val toPx = Strip::class.java.getDeclaredMethod("toPx", Float::class.java).apply { isAccessible = true }
-        val x = toPx.invoke(strip, Layout.x(letter - 'a')) as Float
+        val x = toPx.invoke(strip, kb.engine.language.layout.let { it.x(it.index(letter)) }) as Float
         val y = kb.view.barHeight + strip.area.centerY()
         val dx = steps * 38 * kb.app.resources.displayMetrics.density
         val dy = if (up) -kb.view.barHeight.toFloat() else 0f
@@ -192,22 +213,24 @@ class SpanishTypingTest {
     }
 
     @Test
-    fun thePickerHasEnyeAfterN() {
+    fun thePickerHasEnyeAfterP() {
         val field = kb.field(TEXT, full = false)
         kb.layOut()
-        slide('n', 1)
+        slide('ñ', 0)
         assertEquals("ñ", field.toString())
         service.onBackspace()
-        slide('n', 0)
-        slide('u', 0)
-        assertEquals("the other letters as before", "nu", field.toString())
+        slide('p', 1)
+        assertEquals("ñ", field.toString())
+        service.onBackspace()
+        slide('n', 1)
+        assertEquals("after n, u as in English", "u", field.toString())
     }
 
     @Test
     fun thePickerHasAnOpeningQuestionMarkAboveEnye() {
         val field = kb.field(TEXT, full = false)
         kb.layOut()
-        slide('n', 1, up = true)
+        slide('ñ', 0, up = true)
         assertEquals("¿", field.toString())
     }
 
@@ -215,9 +238,7 @@ class SpanishTypingTest {
     fun thePickerSpellsANewWordWithEnye() {
         val field = kb.field(TEXT, full = false)
         kb.layOut()
-        for (c in "bego") slide(c, 0)
-        slide('n', 1)
-        slide('a', 0)
+        for (c in "begoña") slide(c, 0)
         service.onSpace()
         assertEquals("begoña ", field.toString())
     }

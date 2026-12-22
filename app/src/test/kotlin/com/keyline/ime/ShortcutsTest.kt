@@ -18,11 +18,11 @@ class ShortcutsTest {
         put(Shortcuts.Item("Addr", "1 Main St\nTown"))
     }
 
-    private fun keys(s: String) = s.map { Tap.key(it - 'a') }
+    private fun keys(s: String) = s.map { Tap.key(it - 'a', Layout.ENGLISH) }
 
-    private fun taps(s: String, off: Float = 0f) = s.map { Tap.at(Layout.x(it - 'a') + off) }
+    private fun taps(s: String, off: Float = 0f) = s.map { Tap.at(Layout.ENGLISH.x(it - 'a') + off) }
 
-    private fun spelled(taps: List<Tap>) = shortcuts.spelled(taps, TouchModel())?.name
+    private fun spelled(taps: List<Tap>) = shortcuts.spelled(taps, TouchModel(), Layout.ENGLISH)?.name
 
     @Test
     fun savedAndLoaded() {

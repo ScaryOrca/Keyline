@@ -2,8 +2,6 @@ package com.keyline.ime
 
 import android.graphics.Canvas
 import android.view.View
-import com.keyline.engine.LanguageModel
-import com.keyline.engine.Layout
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -25,31 +23,15 @@ internal class Magnifier(
     val owner: Pointer,
     /** The letter held. */
     held: Int,
-    /** A letter of the language's own, after its plain one, and the mark above it. */
-    extra: Pair<Char, String>?,
+    /** The language: its letters on the strip, and the marks above them. */
+    language: Language,
 ) {
     /** The letters to pick from, in strip order, and the marks above them. */
-    private val letters: String
-    private val marks: List<String>
-
-    init {
-        val letters = StringBuilder()
-        val marks = ArrayList<String>()
-        for (rank in 0 until Layout.LETTERS) {
-            val letter = Layout.atRank(rank)
-            letters.append('a' + letter)
-            marks += KeySets.MARKS[rank]
-            if (extra != null && LanguageModel.letterOf(extra.first) == letter) {
-                letters.append(extra.first)
-                marks += extra.second
-            }
-        }
-        this.letters = letters.toString()
-        this.marks = marks
-    }
+    private val letters = language.layout.let { layout -> String(CharArray(layout.size) { layout.char(layout.atRank(it)) }) }
+    private val marks = language.marks
 
     /** The place in the row of the letter held. */
-    private val start = letters.indexOf('a' + held)
+    private val start = language.layout.rankOf(held)
     private val last = letters.length - 1
 
     private val pen = look.pen
