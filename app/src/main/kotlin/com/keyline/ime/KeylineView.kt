@@ -374,7 +374,7 @@ internal class KeylineView(context: Context) : View(context) {
     }
 
     /** Swaps the strip's letters for numbers, or back, sliding the new line in from above. */
-    private fun setNumbers(on: Boolean) = strip.showNumbers(on, down = true)
+    private fun setNumbers(on: Boolean) = strip.showNumbers(on, animate = true)
 
     /** Slides between the strip and the full keyboard; going up puts numbers away, so coming back lands on letters. */
     private fun slideTo(full: Boolean) {

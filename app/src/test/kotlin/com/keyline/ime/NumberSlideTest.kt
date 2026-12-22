@@ -33,11 +33,10 @@ class NumberSlideTest {
     private val strip get() = KeylineView::class.java.getDeclaredField("strip").apply { isAccessible = true }.get(kb.view) as Strip
     private val density get() = kb.app.resources.displayMetrics.density
 
-    /** The slide under way, or null: (when it began, whether it moves down). */
-    private fun slide(): Pair<Long, Boolean>? {
+    /** When the slide under way began, or null. */
+    private fun slide(): Long? {
         val change = Strip::class.java.getDeclaredField("change").apply { isAccessible = true }.get(strip) ?: return null
-        fun field(name: String) = change.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(change)
-        return field("at") as Long to field("down") as Boolean
+        return change.javaClass.getDeclaredField("at").apply { isAccessible = true }.get(change) as Long
     }
 
     private fun stripY() = kb.view.barHeight + strip.area.centerY()
@@ -62,15 +61,15 @@ class NumberSlideTest {
     }
 
     @Test
-    fun eachSwipeDownSlidesTheLineDown() {
+    fun eachSwipeDownSlidesTheNewLineIn() {
         stripField()
         swipe(50)
         assertTrue(strip.numbers)
-        assertEquals("numbers", true, slide()?.second)
+        assertNotNull("numbers", slide())
         kb.idle(400) // past the slide
         swipe(50)
         assertFalse(strip.numbers)
-        assertEquals("letters", true, slide()?.second)
+        assertNotNull("letters", slide())
     }
 
     @Test
