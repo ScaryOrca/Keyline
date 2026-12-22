@@ -277,10 +277,6 @@ internal class RunningKeyboard {
     }
 
     companion object {
-        /**
-         * Forgets the app's one engine, clipboard history, shortcuts and emoji
-         * tones: they belong to an earlier test's app, and its files.
-         */
         /** Waits for work in the background (loading words) until [done], failing if it never is. */
         fun waitFor(done: () -> Boolean) {
             repeat(1200) {
@@ -291,6 +287,10 @@ internal class RunningKeyboard {
             error("Timed out")
         }
 
+        /**
+         * Forgets the app's one engine, clipboard history, shortcuts and emoji
+         * tones: they belong to an earlier test's app, and its files.
+         */
         fun forgetAppState() {
             for (type in listOf(Engine::class.java, ClipHistory::class.java, Shortcuts::class.java, EmojiTones::class.java)) {
                 type.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
