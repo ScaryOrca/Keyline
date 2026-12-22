@@ -17,9 +17,11 @@ Keyboard, Typing, Backup, Gestures and About.
 - The bar then offers what you deleted, with a turning arrow: tap it to put it back,
   until you type something else. Words deleted in a row come back together.
 - Swipe right for a space.
-- Swipe up for the full keyboard, and down on it to come back.
-- Swipe down for numbers in place of the letters, with `.` `-` `/` and `:`. They stay
-  until you type a space or enter after them, or swipe up or down to go back.
+- Swipe up for the full keyboard, from the letters or the numbers, and down on it
+  to come back to the letters.
+- Swipe down for numbers in place of the letters, with `.` `-` `/` and `:`. Swipe
+  down again to go back to letters; they also go back when you type a space or
+  enter after them.
 - Swipe up and to the right for enter, if that is turned on.
 - Heading up shows a guide to where each swipe goes. The accent color runs along the
   line and reaches the circle when letting go will act. The guide can be turned off.

@@ -37,10 +37,10 @@ import kotlin.math.max
  *
  * On the strip: tap to type, hold to magnify and slide to pick an exact letter,
  * swipe left to delete a word, right for space, up for the full keyboard, down
- * for numbers in place of the letters (up or down again goes back).
+ * for numbers in place of the letters (down again goes back).
  *
- * The full keyboard, for web addresses, email and passwords, or a swipe up on
- * the strip (a swipe down goes back):
+ * The full keyboard, for web addresses, email and passwords, or a swipe up from
+ * either strip (a swipe down goes back to the letters):
  *
  * ```
  *   [ 1 2 3 4 5 6 7 8 9 0 ]  if turned on
@@ -373,14 +373,15 @@ internal class KeylineView(context: Context) : View(context) {
         if (on) emoji.open()
     }
 
-    /** Swaps the strip's letters for numbers, or back, sliding the way the line moves: [down], or up. */
-    private fun setNumbers(on: Boolean, down: Boolean = true) = strip.showNumbers(on, down)
+    /** Swaps the strip's letters for numbers, or back, sliding the new line in from above. */
+    private fun setNumbers(on: Boolean) = strip.showNumbers(on, down = true)
 
-    /** Slides between the strip and the full keyboard. */
+    /** Slides between the strip and the full keyboard; going up puts numbers away, so coming back lands on letters. */
     private fun slideTo(full: Boolean) {
         if (slide != null || symbols || panel != Panel.NONE) return
         if (full == (base == Base.FULL) || base == Base.NUMBER) return
         animateChange {
+            if (full) strip.showNumbers(false)
             base = if (full) Base.FULL else Base.STRIP
             relayout()
         }
@@ -739,7 +740,7 @@ internal class KeylineView(context: Context) : View(context) {
             !it.canceled && (it.region == Region.STRIP || it.region == Region.KEY && it.swiping)
         } ?: return
         val enter = enterLabel.takeIf { enterGesture }
-        if (guide.draw(c, p, width.toFloat(), keyboardHeight(), enter, toLetters = strip.numbers)) postInvalidateOnAnimation()
+        if (guide.draw(c, p, width.toFloat(), keyboardHeight(), enter)) postInvalidateOnAnimation()
     }
 
     // ----------------------------------------------------------------- touch
@@ -1103,7 +1104,7 @@ internal class KeylineView(context: Context) : View(context) {
             swipedRight(p) -> space()
             p.dy < -sizes.swipe -> {
                 click()
-                if (strip.numbers) setNumbers(false, down = false) else slideTo(full = true)
+                slideTo(full = true)
             }
             p.dy > sizes.swipe && !p.deletingWords -> {
                 click()

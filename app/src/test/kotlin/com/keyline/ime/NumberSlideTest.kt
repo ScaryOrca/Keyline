@@ -14,10 +14,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The slide between the strip's letters and numbers: numbers slide in from
- * above on a swipe down and letters from below on a swipe up, the new line
- * works at once, and with animations off in the phone's settings it just
- * swaps.
+ * The slide between the strip's letters and numbers: each swipe down slides
+ * the new line in from above, the new line works at once, and with animations
+ * off in the phone's settings it just swaps.
  */
 @RunWith(RobolectricTestRunner::class)
 class NumberSlideTest {
@@ -63,15 +62,15 @@ class NumberSlideTest {
     }
 
     @Test
-    fun numbersSlideDownAndLettersSlideUp() {
+    fun eachSwipeDownSlidesTheLineDown() {
         stripField()
         swipe(50)
         assertTrue(strip.numbers)
-        assertEquals("down", true, slide()?.second)
+        assertEquals("numbers", true, slide()?.second)
         kb.idle(400) // past the slide
-        swipe(-50)
+        swipe(50)
         assertFalse(strip.numbers)
-        assertEquals("up", false, slide()?.second)
+        assertEquals("letters", true, slide()?.second)
     }
 
     @Test
