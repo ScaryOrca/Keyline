@@ -2,6 +2,7 @@ package com.keyline.ime
 
 import android.content.Context
 import com.keyline.engine.Decoder
+import com.keyline.engine.Layout
 import com.keyline.engine.TouchModel
 import java.io.File
 import java.io.IOException
@@ -57,21 +58,21 @@ internal class Shortcuts(private val file: File) {
     }
 
     /**
-     * The one [taps] spell: exactly, on the full keyboard; on the strip, with every
-     * tap near its letter, the closest if several are.
+     * The one [taps] on [layout] spell: exactly, on the full keyboard; on the strip,
+     * with every tap near its letter, the closest if several are.
      */
-    fun spelled(taps: List<Decoder.Tap>, touch: TouchModel): Item? = items
-        .filter { it.name.length == taps.size && it.name.all(::isLetter) }
-        .map { it to missOf(it.name, taps, touch) }
+    fun spelled(taps: List<Decoder.Tap>, touch: TouchModel, layout: Layout): Item? = items
+        .filter { it.name.length == taps.size && it.name.all { c -> layout.index(c) >= 0 } }
+        .map { it to missOf(it.name, taps, touch, layout) }
         .filter { (_, miss) -> miss <= REACH }
         .minByOrNull { (_, miss) -> miss }?.first
 
     /** How far the worst of [taps] is from its letter in [name], in key widths. */
-    private fun missOf(name: String, taps: List<Decoder.Tap>, touch: TouchModel): Float = taps.indices.maxOf { i ->
-        val letter = name[i].lowercaseChar() - 'a'
+    private fun missOf(name: String, taps: List<Decoder.Tap>, touch: TouchModel, layout: Layout): Float = taps.indices.maxOf { i ->
+        val letter = layout.index(name[i])
         val tap = taps[i]
         when {
-            !tap.isExact -> abs(tap.x - touch.mean(letter))
+            !tap.isExact -> abs(tap.x - touch.mean(letter, layout))
             tap.exact == letter -> 0f
             else -> Float.MAX_VALUE
         }
@@ -101,8 +102,6 @@ internal class Shortcuts(private val file: File) {
         private const val REACH = 1.25f
 
         fun isName(s: String) = s.length in 1..MAX_NAME && s.none { it.isWhitespace() }
-
-        private fun isLetter(c: Char) = c in 'a'..'z' || c in 'A'..'Z'
 
         private fun key(name: String) = name.lowercase(Locale.ROOT)
 

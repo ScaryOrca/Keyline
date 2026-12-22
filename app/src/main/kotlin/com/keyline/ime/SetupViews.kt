@@ -238,23 +238,23 @@ internal class StripView(context: Context, palette: () -> SetupColors, font: Typ
         paint.color = blend(colors.bg, colors.dim, 0.75f)
         val markY = dp(17f) - baseline()
         for ((rank, mark) in MARKS.withIndex()) {
-            canvas.drawText(mark.toString(), toPx(Layout.x(Layout.atRank(rank))), markY, paint)
+            canvas.drawText(mark.toString(), toPx(Layout.ENGLISH.x(Layout.ENGLISH.atRank(rank))), markY, paint)
         }
 
         setTextSize(19)
         val baseline = baseline()
-        for (l in 0 until Layout.LETTERS) {
-            val row = Layout.row(l)
+        for (l in 0 until Layout.ENGLISH.size) {
+            val row = Layout.ENGLISH.row(l)
             paint.color = blend(colors.letters, colors.accent, 0.35f * row)
             val y = dp(46f) + (row - 1) * dp(6.5f)
-            canvas.drawText(('a' + l).toString(), toPx(Layout.x(l)), y - baseline, paint)
+            canvas.drawText(('a' + l).toString(), toPx(Layout.ENGLISH.x(l)), y - baseline, paint)
         }
 
         // The taps, fading in toward the last.
         paint.color = colors.accent
         for ((i, c) in WORD.withIndex()) {
             paint.alpha = 90 + 165 * (i + 1) / WORD.length
-            canvas.drawCircle(toPx(Layout.x(c - 'a') + MISSES[i]), h - dp(8f), dp(3.5f), paint)
+            canvas.drawCircle(toPx(Layout.ENGLISH.x(c - 'a') + MISSES[i]), h - dp(8f), dp(3.5f), paint)
         }
         paint.alpha = 255
     }

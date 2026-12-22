@@ -37,7 +37,7 @@ internal fun readings(
         apostrophes.isEmpty() -> ownSpelling(decoder.languageModel, literal)
         else -> withApostropheFixed(word, decoder, result, literal)
     }
-    val slip = if (apostrophes.isEmpty()) Decoder.autocorrection(result)?.word else null
+    val slip = if (apostrophes.isEmpty()) decoder.autocorrection(result)?.word else null
     val fix = if (correctable && !word.keepTyped) slip ?: spelled else null
     // Letters all picked exactly (the full keyboard, the magnifier) stay as
     // typed; the bar still offers completions and fixes.
@@ -50,7 +50,8 @@ internal fun readings(
         }
     }
     // "café" right after "cafe", and the other way round; also if "cafe" is only the letters tapped.
-    val accents = listOf(words[0], result.literal).flatMap(decoder.languageModel::otherAccents).take(MAX_OTHER_ACCENTS)
+    // So too "uña" after "una", though ñ has a key of its own.
+    val accents = listOf(words[0], result.literal).flatMap(decoder.languageModel::lookalikes).take(MAX_OTHER_ACCENTS)
     if (accents.isNotEmpty()) words = (words.take(1) + accents + words.drop(1)).distinctBy { it.lowercase() }
     // After "don'", "don't" before the rest; and not the letters without the apostrophe.
     if (apostrophes.isNotEmpty()) {
@@ -95,11 +96,11 @@ private fun withApostropheFixed(word: TypedWord, decoder: Decoder, result: Decod
     if ((result.words + result.completions).any { it.word.startsWith(typed, ignoreCase = true) }) return null
     val ending = typed.substring(typed.lastIndexOf('\''))
     fun fits(fix: String) = ' ' !in fix && fix.endsWith(ending) && fix.count { it == '\'' } == word.apostrophes.size
-    Decoder.autocorrection(result)?.word?.takeIf(::fits)?.let { return it }
+    decoder.autocorrection(result)?.word?.takeIf(::fits)?.let { return it }
     // Possessives, and a closing quote, go on any word.
     if (word.apostrophes.size > 1 || ending !in listOf("'", "'s")) return null
     val start = decoder.decode(word.taps.take(word.apostrophes[0]), word.prev, 6, 0)
-    val fixed = Decoder.autocorrection(start)?.word ?: ownSpelling(words, start.literal)
+    val fixed = decoder.autocorrection(start)?.word ?: ownSpelling(words, start.literal)
     return fixed?.takeIf { ' ' !in it && '\'' !in it }?.plus(ending)
 }
 

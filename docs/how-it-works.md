@@ -14,7 +14,8 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   learned shared spread, mixed with a 2% uniform floor so one stray tap can't
   veto a word. The order comes from projecting a staggered QWERTY onto one axis
   (`engine/Layout.kt`); the letters are then spaced evenly in that order, as
-  Minuum did, so neighbors are 10/26 of a key apart and ambiguity is expected.
+  Minuum did, so neighbors are 10/26 of a key apart (10/27 in Spanish) and
+  ambiguity is expected.
   (Even spacing typed 1 to 2 points better in simulation than the raw stagger,
   whose quarter-key gaps put some neighbors very close.)
 - **Language model** (`engine/LanguageModel.kt`): a 45k-word unigram prior
@@ -23,8 +24,8 @@ P(w | taps, prev) ∝ P(w | prev) · Π P(x_i | w_i)
   10k words), then the user's own word pairs, each Dirichlet-smoothed toward the
   level below. On held-out sentences typed with simulated taps, the corpus pairs
   lift top-1 from 87.0% to 91.0%.
-- **Search** (`engine/Decoder.kt`): each tap is scored against all 26 letters
-  once, then every word of the right length is a sum of table lookups.
+- **Search** (`engine/Decoder.kt`): each tap is scored against all the layout's
+  letters once, then every word of the right length is a sum of table lookups.
   Completions score longer words on their first `n` letters. An upper bound on
   likelihood prunes most words before scoring. The literal string (the best
   letter for each tap) is always offered. On the strip it is the first choice only
@@ -117,6 +118,25 @@ often each comes right before punctuation, since "él" often ends a sentence and
 "el" never does. Before a `?` the question words (qué, cómo, dónde...) are favored,
 and so are they right after `¿`. A word picked from the bar, or typed with its
 accent on the full keyboard, is never changed.
+
+Ñ is a letter of its own, not n with an accent: it has its own place on the strip,
+and words are told apart by it (una, uña). Spanish keyboards have it right of l, so
+projected the same way as the others it sits at the far right end, after p. Typed
+the same way, with the first choice counted before the accent swap:
+
+| Spanish strip | All words | Words with ñ | Words with an n/ñ twin |
+|---|---|---|---|
+| 26 letters, ñ on n | 89.5% | 93.7% | 98.0% |
+| 27, ñ after p | 89.2% | 97.7% | 99.0% |
+| 27, ñ right after n | 89.5% | 93.2% | 98.0% |
+
+Right after n, ñ helped nothing; after p, words with it come out right more often,
+for a little on the rest from narrower letters. Tapping n still finds a word with
+ñ, at a cost (`Decoder.plainPenalty`), as someone used to a keyboard without it
+would type it; the simulated typist never does, so the cost changes nothing above.
+Rare words still lose to common ones as everywhere on the strip, so the bar offers
+a word's twin with or without ñ, as it offers other accents. The swap by the next
+word never changes n to ñ or back: the key tapped decides.
 
 Measured the same way as English (3,000 held-out sentences, taps with noise of 0.4
 of a key, the true previous word as context), the first choice is right:

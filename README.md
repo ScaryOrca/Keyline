@@ -17,7 +17,7 @@
   <img src="docs/images/strip.png" width="588" alt="The Keyline strip: a suggestion bar with weather boxed, above all 26 letters on one line with seven tap marks below them">
 </p>
 
-Keyline puts all 26 letters on a single strip, in QWERTY order. You tap roughly
+Keyline puts every letter on a single strip, in QWERTY order: 26, and ñ in Spanish. You tap roughly
 where each letter is, and it works out which word you meant. In the picture, the
 seven taps land nearest to `sxwgnxr`, and the suggestion is "weather".
 

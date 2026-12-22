@@ -13,6 +13,9 @@ internal class Strip(private val view: View, private val look: Look, private val
     private val paint = pen.paint
     private val colors get() = look.colors
 
+    /** The language typed: its letters, and the marks above them. */
+    var language = Language.ENGLISH
+
     /** Where it is; empty when another keyboard is showing. */
     val area = RectF()
 
@@ -120,8 +123,9 @@ internal class Strip(private val view: View, private val look: Look, private val
         paint.color = blend(colors.strip, colors.textDim, 0.6f)
         // As much room above them as the strip keeps at its sides.
         val marksY = s.top + margin + pen.dp(4)
-        KeySets.MARKS.forEachIndexed { rank, mark ->
-            pen.centered(c, mark, toPx(Layout.x(Layout.atRank(rank))), marksY)
+        val layout = language.layout
+        language.marks.forEachIndexed { rank, mark ->
+            pen.centered(c, mark, toPx(layout.x(layout.atRank(rank))), marksY)
         }
 
         // One line of letters. Each keeps its QWERTY row as a small stagger, about a
@@ -129,20 +133,20 @@ internal class Strip(private val view: View, private val look: Look, private val
         // the bottom), to help find it without reading as three rows.
         // Centered between the marks above and the tap dots below.
         val middle = (marksY + pen.dp(5) + s.bottom - pen.dp(10.5f)) / 2f
-        val pressed = if (tapping == null) -1 else Layout.nearest(toKeys(tapping.downX))
-        val a = if (upper) 'A' else 'a'
+        val pressed = if (tapping == null) -1 else layout.nearest(toKeys(tapping.downX))
         paint.textSize = pen.sp(19)
-        for (letter in 0 until Layout.LETTERS) {
-            val row = Layout.row(letter)
+        for (letter in 0 until layout.size) {
+            val row = layout.row(letter)
             if (letter == pressed) {
                 paint.color = colors.accent
                 paint.typeface = pen.medium
             } else {
                 paint.color = colors.rows[row]
             }
-            val x = toPx(Layout.x(letter))
+            val x = toPx(layout.x(letter))
             val y = middle + (row - 1) * pen.dp(6.5f)
-            pen.centered(c, (a + letter).toString(), x + lean.at(x, y), y)
+            val text = layout.char(letter).toString()
+            pen.centered(c, if (upper) text.uppercase() else text, x + lean.at(x, y), y)
             paint.typeface = pen.regular
         }
 

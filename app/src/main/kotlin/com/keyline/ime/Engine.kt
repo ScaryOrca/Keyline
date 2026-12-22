@@ -87,7 +87,7 @@ class Engine private constructor(private val app: Context) {
     }
 
     private fun load(language: Language) {
-        val words = LanguageModel()
+        val words = LanguageModel(language.layout)
         val dir = language.assets
         try {
             app.assets.open("${dir}words.txt").reader().use(words::loadBase)

@@ -168,7 +168,7 @@ class ShortcutTypingTest {
     @Test
     fun onTheStrip() {
         val field = kb.field(full = false)
-        for (c in "omw") service.onLetterTap(Layout.x(c - 'a') + 0.6f)
+        for (c in "omw") service.onLetterTap(Layout.ENGLISH.x(c - 'a') + 0.6f)
         val tapped = field.toString()
         assertEquals("on my way", kb.bar()[kb.boxed() + 1])
         pick("on my way")

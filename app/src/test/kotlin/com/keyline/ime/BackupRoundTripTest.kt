@@ -53,7 +53,7 @@ class BackupRoundTripTest {
         words.learn("ferrin", null)
         words.setForm("Ferrin")
         words.forget("pizza")
-        repeat(50) { kb.engine.decoder!!.touchModel.observe(4f, 4) }
+        repeat(50) { kb.engine.decoder!!.touchModel.observe(4f, 4, com.keyline.engine.Layout.ENGLISH) }
         Prefs.setCompact(app, true)
         Prefs.setAutocorrect(app, false)
         Prefs.setSkinTone(app, 3)
