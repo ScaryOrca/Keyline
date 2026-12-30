@@ -567,7 +567,17 @@ class KeylineService :
 
     override fun onExactLetter(letter: Char) {
         noteOwnEdit()
-        addTap(Decoder.Tap.exactly(letter, layout) ?: return)
+        val tap = Decoder.Tap.exactly(letter, layout) ?: return
+        // After taps have a suggestion, a picked letter joins that word while the
+        // taps keep suggesting alternatives. A picked letter spelling a new word
+        // from nothing stays part of the taps, as an exact letter.
+        if (!typing.isEmpty && typing.taps.any { !it.isExact }) {
+            if (typing.manual.isEmpty()) typing.manualBase = typing.resumed ?: bar.typed ?: bar.best
+            typing.manual += letter
+            refresh()
+            return
+        }
+        addTap(tap)
     }
 
     private fun addTap(tap: Decoder.Tap) {
@@ -580,6 +590,9 @@ class KeylineService :
                 asking = currentInputConnection?.getTextBeforeCursor(1, 0)?.toString() == "¿"
             }
             accentsOpen = lastCommit?.takeIf { it.fixable }
+        } else {
+            typing.manual = "" // a new tap decodes the taps afresh
+            typing.manualBase = null
         }
         typing.capitals += shift != Shift.OFF && (typing.isEmpty || tap.near)
         typing.taps += tap
@@ -751,6 +764,13 @@ class KeylineService :
         noteOwnEdit()
         val ic = currentInputConnection ?: return
         if (!typing.isEmpty) {
+            if (typing.manual.isNotEmpty()) {
+                typing.manual = typing.manual.dropLast(1)
+                if (typing.manual.isEmpty()) typing.manualBase = null
+                if (typing.resumed != null) ic.setComposingText(applyCase(typing.resumed!!, typing.shift), 1)
+                refresh()
+                return
+            }
             if (typing.apostrophes.lastOrNull() == typing.taps.size) {
                 typing.apostrophes.removeAt(typing.apostrophes.lastIndex)
             } else {
@@ -795,6 +815,8 @@ class KeylineService :
             taps += commit.typing.taps
             capitals += commit.typing.capitals
             apostrophes += commit.typing.apostrophes
+            manual = commit.typing.manual
+            manualBase = commit.typing.manualBase
             // An autocorrection taken back: what was typed, as typed, the correction offered second.
             keepTyped = commit.corrected
         }
@@ -1017,7 +1039,9 @@ class KeylineService :
             bar = readings()
             // A reopened word stays exactly as written until the user changes it.
             // An autocorrected word shows as typed until space swaps it.
-            if (typing.resumed == null) currentInputConnection?.setComposingText(textShown(), 1)
+            if (typing.resumed == null || typing.manual.isNotEmpty()) {
+                currentInputConnection?.setComposingText(textShown(), 1)
+            }
             (shortcutTyped() ?: shortcutBeforeCursor())?.let { bar = bar.withNext(it) }
         }
 
@@ -1078,7 +1102,10 @@ class KeylineService :
     private fun toPaste(copy: String, sensitive: Boolean) = Suggestion(preview(asPasted(copy), sensitive), Kind.COPY, full = copy)
 
     /** The word being typed as the field shows it. */
-    private fun textShown() = applyCase(typing.resumed ?: bar.typed ?: bar.best.orEmpty(), typing.shift)
+    private fun textShown(): String {
+        val shown = if (typing.manual.isEmpty()) typing.resumed else null
+        return applyCase(shown ?: bar.typed ?: bar.best.orEmpty(), typing.shift)
+    }
 
     /** What the taps may mean. */
     private fun readings(): Suggestions {
@@ -1174,7 +1201,9 @@ class KeylineService :
         accentsOpen = null
 
         val learned = field.learning && word != typing.resumed && learn(word)
-        if (!typing.rebuilt && !field.incognito) tapHistory[word.lowercase()] = typing.taps.toList()
+        if (!typing.rebuilt && typing.manual.isEmpty() && !field.incognito) {
+            tapHistory[word.lowercase()] = typing.taps.toList()
+        }
         val fixable = !picked && typing.resumed == null && ' ' !in word && typing.taps.none { it.accent != null }
         lastCommit = if (addSpace) {
             Commit(text, word, typing, learned, corrected = bar.typed != null && word != bar.typed, fixable = fixable)

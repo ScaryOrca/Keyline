@@ -151,6 +151,12 @@ class Decoder(
 
         val table = Array(n) { FloatArray(layout.size) }
         val literal = StringBuilder(n)
+        // Letters picked by hand (from the magnifier, or an accented key): fixed in place.
+        val certain = BooleanArray(n) {
+            val t = taps[it]
+            t.isExact && (t.accent != null || !t.near)
+        }
+        val hasCertain = certain.any { it }
         // All from the full keyboard's keys: swaps and a missed last letter too.
         val keys = taps.all { it.near }
         val literalPrior = when {
@@ -184,7 +190,8 @@ class Decoder(
             droppable[i] = !t.isExact || (t.near && t.accent == null) // a letter picked on purpose is never a slip
             if (droppable[i]) lowestBest = min(lowestBest, row[best])
         }
-        val edits = n >= MIN_TAPS_FOR_EDIT && editPenalty > Double.NEGATIVE_INFINITY
+        // A letter picked by hand is certain, so no slip may add, drop or move one.
+        val edits = n >= MIN_TAPS_FOR_EDIT && editPenalty > Double.NEGATIVE_INFINITY && !hasCertain
         val editCost = if (keys) KEY_EDIT else editPenalty
 
         // No word can score more likelihood than the best letter for every tap.
@@ -198,7 +205,7 @@ class Decoder(
         val unseen = context.rest
 
         // Splits: firsts[k] are words for taps 0..k-1, seconds[k] words for taps k..n-1.
-        val split = n >= MIN_TAPS_FOR_SPLIT && splitPenalty > Double.NEGATIVE_INFINITY
+        val split = n >= MIN_TAPS_FOR_SPLIT && splitPenalty > Double.NEGATIVE_INFINITY && !hasCertain
         val firsts = Array(if (split) n else 0) { TopK(SPLIT_FIRSTS) }
         val seconds = Array(if (split) n else 0) { TopK(SPLIT_SECONDS) }
 
@@ -213,6 +220,17 @@ class Decoder(
             if (lm.isBlocked(w)) continue
             val from = starts[w]
             val len = starts[w + 1] - from
+            // Any letter picked by hand must match the word at its own position.
+            if (hasCertain) {
+                var mismatch = false
+                for (i in 0 until min(n, len)) {
+                    if (certain[i] && letters[from + i].toInt() != taps[i].exact) {
+                        mismatch = true
+                        break
+                    }
+                }
+                if (mismatch) continue
+            }
             if (split && len < n && (len > 1 || isOneLetterWord(lm.word(w)))) {
                 // As the first word (in context), and as the second (with its own prior
                 // here, replaced by its prior after the first once the pairs are formed).

@@ -38,6 +38,15 @@ internal class TypedWord(
     /** The word as written, if the cursor was put back on it; null for a new one. */
     var resumed: String? = null
 
+    /**
+     * Letters picked by hand after taps, added to the word the bar suggests:
+     * after taps read as "crazy", picking b shows "crazyb". A new tap drops them.
+     */
+    var manual: String = ""
+
+    /** The suggested word the [manual] letters were added to. */
+    var manualBase: String? = null
+
     /** The taps were rebuilt from the word's letters, not really tapped. */
     var rebuilt = false
 
