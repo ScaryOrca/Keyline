@@ -22,13 +22,16 @@ internal fun readings(
     asking: Set<String>,
     emojiFor: (String) -> List<String>,
 ): Suggestions {
+    if (word.manual.isNotEmpty()) {
+        manualReadings(word, decoder, emojiFor)?.let { return it }
+    }
     val capitals = word.capitals
     val apostrophes = word.apostrophes
     val result = decoder.decode(word.taps, word.prev, 6, 4)
     // Autocorrect: the full keyboard's letters, not a word, likely meant as one, or
     // a word with capitals of its own ("github", "london").
     // Not if it has capitals inside: those were put there on purpose.
-    val exact = word.taps.all { it.isExact }
+    val exact = word.taps.any { it.isExact }
     val ownCapitals = exact && hasInnerCapitals(capitals)
     val correctable = autocorrect && word.resumed == null && word.isOnKeys && !ownCapitals
     val literal = withApostrophes(if (ownCapitals) withCapitals(result.literal, capitals) else result.literal, apostrophes)
@@ -39,8 +42,8 @@ internal fun readings(
     }
     val slip = if (apostrophes.isEmpty()) decoder.autocorrection(result)?.word else null
     val fix = if (correctable && !word.keepTyped) slip ?: spelled else null
-    // Letters all picked exactly (the full keyboard, the magnifier) stay as
-    // typed; the bar still offers completions and fixes.
+    // Letters picked exactly (the full keyboard, or any picked with the magnifier)
+    // stay as typed; the bar still offers completions and fixes beside them.
     val first = word.resumed ?: fix ?: literal.takeIf { it.isNotEmpty() && exact }
     var words = suggestionsFor(result, first)
     // After "¿", the word that asks: "qué", not "que".
@@ -59,6 +62,18 @@ internal fun readings(
             .sortedByDescending { it.startsWith(literal, ignoreCase = true) }
     }
     val emoji = emojiFor(words[0]).map { Suggestion(it, Kind.EMOJI) }
+    // Letters picked by hand join the word the taps suggest, while the taps still
+    // offer their other readings and completions beside it.
+    if (word.manual.isNotEmpty()) {
+        val shown = (word.resumed ?: words[0]) + word.manual
+        val items = buildList {
+            add(Suggestion(shown, Kind.WORD))
+            addAll(emoji.take(1))
+            words.drop(1).filter { !it.equals(shown, ignoreCase = true) }.mapTo(this) { Suggestion(it, Kind.WORD) }
+            addAll(emoji.drop(1))
+        }
+        return Suggestions(items, boxed = 0)
+    }
     // At a sentence start "london" is already London: nothing to take back.
     val typed = literal.takeIf { fix != null && applyCase(fix, word.shift) != applyCase(literal, word.shift) }
     // The letters as typed (on the strip, those nearest the taps), so a tap keeps them.
@@ -75,6 +90,40 @@ internal fun readings(
         addAll(emoji.drop(1))
     }
     return Suggestions(items, boxed = if (raw != null) 1 else 0, typed)
+}
+
+/**
+ * Readings for the word shown with letters picked by hand, [TypedWord.manual]
+ * added to [TypedWord.manualBase]. Each new picked letter is decoded again, so
+ * the suggestions beside the word change with it.
+ */
+private fun manualReadings(
+    word: TypedWord,
+    decoder: Decoder,
+    emojiFor: (String) -> List<String>,
+): Suggestions? {
+    val base = word.manualBase ?: word.resumed ?: return null
+    val shown = base + word.manual
+    val layout = decoder.languageModel.layout
+    val taps = ArrayList<Decoder.Tap>(shown.length)
+    for (c in shown) {
+        if (c == '\'') continue
+        val letter = LanguageModel.letterOf(c, layout)
+        if (letter < 0) return null
+        taps += Decoder.Tap.at(layout.x(letter))
+    }
+    if (taps.isEmpty()) return null
+    val result = decoder.decode(taps, word.prev, 6, 4)
+    val words = suggestionsFor(result, shown)
+    val emoji = emojiFor(base).map { Suggestion(it, Kind.EMOJI) }
+    val side = words.drop(1).filter { !it.equals(shown, ignoreCase = true) }
+    val items = buildList {
+        add(Suggestion(shown, Kind.WORD))
+        addAll(emoji.take(1))
+        side.mapTo(this) { Suggestion(it, Kind.WORD) }
+        addAll(emoji.drop(1))
+    }
+    return Suggestions(items, boxed = 0)
 }
 
 /** The spelling of [word] with the accents the user gives it, or the dictionary's capitals, if it has others. */

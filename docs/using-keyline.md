@@ -9,8 +9,9 @@ Keyboard, Typing, Backup, Gestures and About.
   suggestion picks it. Drag the bar sideways to see more.
 - To the left of the boxed word are the letters nearest your taps, when they
   differ. Tap them to keep them, and they are learned as a word.
-- Hold, then slide, to pick one exact letter, for names and new words. Slide up
-  while holding to reach a row of numbers and punctuation. Its last option, ★,
+- Hold, then slide, to pick one exact letter, for names and new words. Picked
+  letters stay as picked, and suggestions that fit them sit beside the word. Slide
+  up while holding to reach a row of numbers and punctuation. Its last option, ★,
   opens the emoji picker.
 - Swipe left to delete a word, and hold there to keep deleting, faster the longer
   you hold.

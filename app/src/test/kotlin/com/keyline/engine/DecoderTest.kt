@@ -69,6 +69,17 @@ class DecoderTest {
     }
 
     @Test
+    fun exactLettersAreNeverShiftedByASkippedLetter() {
+        // "helo" must not be read as "hello" by adding a second l.
+        assertEquals("helo", best(exactly("helo")))
+        assertTrue(decode(exactly("helo")).words.none { it.word == "hello" })
+        // Nor when only the last letter was picked by hand.
+        val mixed = letters("hel").map { Tap.at(Layout.ENGLISH.x(it)) } + Tap.exactly(letters("o")[0], Layout.ENGLISH)
+        assertEquals("helo", best(mixed))
+        assertTrue(decode(mixed).words.none { it.word == "hello" })
+    }
+
+    @Test
     fun forgottenWordsAreNotSuggestedUntilWrittenAgain() {
         assertEquals("the", best(taps("the")))
         assertTrue(lm.forget("the"))
